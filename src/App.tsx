@@ -147,9 +147,9 @@ const initialArtItems: ArtItem[] = [
     measures: "110cm de altura - 9x9cm cada peça",
     description:
       "Instrumento de alinhamento energético que integra os sete centros de força à luz dos Mestres Ascensionados. Ao girar suavemente, harmoniza os corpos sutis e favorece a elevação espiritual e a meditação.",
-    price: "R$ 800,00",
-    priceValue: 800,
-    status: "vendida",
+    price: "R$ 1,00",
+    priceValue: 1,
+    status: "disponivel",
     cover: assetUrl("/artes/mobilefraternidadebranca_frente.JPEG"),
     media: [
       {
