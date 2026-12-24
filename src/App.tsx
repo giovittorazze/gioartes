@@ -1,0 +1,866 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import "./App.css";
+import { AccountModal } from "./components/AccountModal";
+import { AdminOrdersModal } from "./components/AdminOrdersModal";
+import { CartDrawerModal } from "./components/CartDrawerModal";
+import { OrdersModal } from "./components/OrdersModal";
+import { db, DEFAULT_USER_AVATAR } from "./services/database";
+import type {
+  ArtItem,
+  CategoryFilter,
+  CartItem,
+  OrderRecord,
+  ShippingOption,
+  UserAccount,
+} from "./types/shop";
+
+const categoryOptions: { key: CategoryFilter; label: string }[] = [
+  { key: "todas", label: "Todos" },
+  { key: "desenhos", label: "Desenhos" },
+  { key: "mandalas", label: "Mandalas" },
+  { key: "mobiles", label: "Mobiles" },
+];
+
+const initialArtItems: ArtItem[] = [
+  {
+    id: 12,
+    title: "Desenho - Goku Super Saiyajin 3 (Emoldurado)",
+    category: "desenhos",
+    measures: "(A3) 29,7 cm x 42 cm",
+    description:
+      "Representação da ascensão energética e do despertar da força interior em seu grau máximo. Os traços intensos evocam o fluxo do ki dourado, simbolizando superação, foco e a coragem de ultrapassar limites.",
+    price: "R$ 780,00",
+    priceValue: 780,
+    status: "disponivel",
+    cover: "/artes/gokussj3.JPEG",
+    media: [
+      { type: "image", src: "/artes/gokussj3.JPEG" },
+      { type: "image", src: "/artes/gokussj3_2.JPEG" },
+      { type: "video", src: "/artes/gokussj3_video.MP4" },
+    ],
+  },
+  {
+    id: 1,
+    title: "Mandala - Nossa Senhora Aparecida",
+    category: "mandalas",
+    measures: "80x80cm x 3mm",
+    description:
+      "Portal circular de fé, acolhimento e proteção espiritual pintado ponto a ponto com intenção sagrada. Cada círculo irradia serenidade, bênçãos e harmonia, transformando o ambiente em um refúgio de luz e devoção.",
+    price: "R$ 900,00",
+    priceValue: 900,
+    status: "disponivel",
+    cover: "/artes/nsaparecida.JPEG",
+    media: [
+      { type: "image", src: "/artes/nsaparecida.JPEG" },
+      { type: "video", src: "/artes/nsaparecida_video.MP4" },
+    ],
+  },
+  {
+    id: 2,
+    title: "Mandala - Iemanjá",
+    category: "mandalas",
+    measures: "60x60cm x 3mm",
+    description:
+      "Sintonizada com as águas sagradas do mar, esta mandala evoca limpeza emocional, cura profunda e proteção materna. Seus tons e formas conduzem a energia da calmaria, renovando os sentimentos e equilibrando o lar.",
+    price: "R$ 600,00",
+    priceValue: 600,
+    status: "disponivel",
+    cover: "/artes/iemanja.JPEG",
+    media: [
+      { type: "image", src: "/artes/iemanja.JPEG" },
+      { type: "video", src: "/artes/iemanja_video.MP4" },
+    ],
+  },
+  {
+    id: 3,
+    title: "Mandala - Mamãe Oxum",
+    category: "mandalas",
+    measures: "60x60cm x 3mm",
+    description:
+      "Canalização das águas doces que trazem prosperidade, amor-próprio e doçura para o caminho. Seu brilho simbólico desperta a abundância, a beleza interior e a delicadeza das energias que nutrem a alma.",
+    price: "R$ 600,00",
+    priceValue: 600,
+    status: "vendida",
+    cover: "/artes/mamaeoxum.JPEG",
+    media: [
+      { type: "image", src: "/artes/mamaeoxum.JPEG" },
+      { type: "video", src: "/artes/mamaeoxum_video.MP4" },
+    ],
+  },
+  {
+    id: 4,
+    title: "Mandala - Maria Madalena",
+    category: "mandalas",
+    measures: "60x60cm x 3mm",
+    description:
+      "Obra inspirada no sagrado feminino, na sabedoria ancestral e no poder da transformação interior. Irradia coragem, compaixão e verdade espiritual, acolhendo quem busca conexão profunda com a própria essência.",
+    price: "R$ 600,00",
+    priceValue: 600,
+    status: "disponivel",
+    cover: "/artes/mariamadalena.JPEG",
+    media: [
+      { type: "image", src: "/artes/mariamadalena.JPEG" },
+      { type: "video", src: "/artes/mariamadalena_video.MP4" },
+    ],
+  },
+  {
+    id: 5,
+    title: "Mandala - Exú Tranca Ruas",
+    category: "mandalas",
+    measures: "55x55cm x 3mm",
+    description:
+      "Guardião dos caminhos e da proteção firme, esta mandala simboliza abertura de estradas e firmeza espiritual. Sua vibração atua como escudo energético, trazendo clareza, justiça e direcionamento seguro.",
+    price: "R$ 580,00",
+    priceValue: 580,
+    status: "disponivel",
+    cover: "/artes/exutrancaruas.JPEG",
+    media: [
+      { type: "image", src: "/artes/exutrancaruas.JPEG" },
+      { type: "video", src: "/artes/exutrancaruas_video.MP4" },
+    ],
+  },
+  {
+    id: 6,
+    title: "Mobile - Orixás & Elementos da Natureza",
+    category: "mobiles",
+    measures: "80cm de altura - 10x10cm cada peça",
+    description:
+      "Um elo sutil entre o céu e a terra que movimenta as forças da natureza e a energia dos Orixás no ar. Cada face honra o equilíbrio elemental, purificando o ambiente com leveza, movimento e ancestralidade.",
+    price: "R$ 480,00",
+    priceValue: 480,
+    status: "disponivel",
+    cover: "/artes/mobileorixas_frente.JPEG",
+    media: [
+      { type: "image", src: "/artes/mobileorixas_frente.JPEG" },
+      { type: "image", src: "/artes/mobileorixas_verso.JPEG" },
+      { type: "video", src: "/artes/mobileorixas_frente_video.MP4" },
+      { type: "video", src: "/artes/mobileorixas_verso_video.MP4" },
+    ],
+  },
+  {
+    id: 7,
+    title: "Mobile - Fraternidade Branca & os 7 Chackras",
+    category: "mobiles",
+    measures: "110cm de altura - 9x9cm cada peça",
+    description:
+      "Instrumento de alinhamento energético que integra os sete centros de força à luz dos Mestres Ascensionados. Ao girar suavemente, harmoniza os corpos sutis e favorece a elevação espiritual e a meditação.",
+    price: "R$ 800,00",
+    priceValue: 800,
+    status: "vendida",
+    cover: "/artes/mobilefraternidadebranca_frente.JPEG",
+    media: [
+      { type: "image", src: "/artes/mobilefraternidadebranca_frente.JPEG" },
+      { type: "image", src: "/artes/mobilefraternidadebranca_verso.JPEG" },
+      { type: "video", src: "/artes/mobilefraternidadebranca_frente_video.MP4" },
+      { type: "video", src: "/artes/mobilefraternidadebranca_verso_video.MP4" },
+    ],
+  },
+  {
+    id: 8,
+    title: "Desenho - Cavalo (Emoldurado)",
+    category: "desenhos",
+    measures: "(A4) 21 cm x 29,7 cm",
+    description:
+      "Arquétipo de liberdade, nobreza e força em movimento contínuo. Cada linha captura o espírito indomável do animal de poder, inspirando coragem, determinação e confiança para seguir o próprio destino.",
+    price: "R$ 520,00",
+    priceValue: 520,
+    status: "disponivel",
+    cover: "/artes/cavalo.JPEG",
+    media: [
+      { type: "image", src: "/artes/cavalo.JPEG" },
+      { type: "image", src: "/artes/cavalo_emoldurado.JPEG" },
+      { type: "video", src: "/artes/cavalo_video.MP4" },
+    ],
+  },
+  {
+    id: 9,
+    title: "Desenho - Canarinho (Emoldurado)",
+    category: "desenhos",
+    measures: "(A3) 29,7 cm x 42 cm",
+    description:
+      "Mensageiro da alegria, da leveza e das boas vibrações que anunciam um novo ciclo. Sua energia solar ilumina o ambiente, despertando criatividade, esperança e a harmonia da expressão verdadeira.",
+    price: "R$ 420,00",
+    priceValue: 420,
+    status: "disponivel",
+    cover: "/artes/canarinho.JPEG",
+    media: [
+      { type: "image", src: "/artes/canarinho.JPEG" },
+      { type: "video", src: "/artes/canarinho_video.MP4" },
+    ],
+  },
+  {
+    id: 10,
+    title: "Desenho - Águia (Emoldurado)",
+    category: "desenhos",
+    measures: "(A3) 29,7 cm x 42 cm",
+    description:
+      "Símbolo da visão elevada e da conexão direta com o plano espiritual. A águia convida a enxergar além das ilusões do cotidiano, trazendo clareza mental, foco e coragem para alçar voos maiores.",
+    price: "R$ 600,00",
+    priceValue: 600,
+    status: "disponivel",
+    cover: "/artes/aguia.JPEG",
+    media: [
+      { type: "image", src: "/artes/aguia.JPEG" },
+      { type: "video", src: "/artes/aguia_video.MP4" },
+    ],
+  },
+  {
+    id: 11,
+    title: "Desenho - Ganesha (Emoldurado)",
+    category: "desenhos",
+    measures: "(A3) 29,7 cm x 42 cm",
+    description:
+      "Invocação de sabedoria, prosperidade e remoção de obstáculos nos caminhos materiais e espirituais. Uma obra que ancora proteção, inteligência intuitiva e boas energias para novos começos.",
+    price: "R$ 900,00",
+    priceValue: 900,
+    status: "vendida",
+    cover: "/artes/ganesha.JPEG",
+    media: [
+      { type: "image", src: "/artes/ganesha.JPEG" },
+      { type: "video", src: "/artes/ganesha_video.MP4" },
+    ],
+  },
+];
+
+function CartIconSvg() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="9" cy="21" r="1.5" />
+      <circle cx="20" cy="21" r="1.5" />
+      <path d="M2.5 3h3l2.2 11.2a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" />
+    </svg>
+  );
+}
+
+export function App() {
+  const [arts, setArts] = useState<ArtItem[]>(() => db.getArts(initialArtItems));
+  const [selectedCategory, setSelectedCategory] =
+    useState<CategoryFilter>("todas");
+  const [selectedArt, setSelectedArt] = useState<ArtItem | null>(null);
+  const [mediaIndex, setMediaIndex] = useState<number>(0);
+
+  const [isAdmin, setIsAdmin] = useState<boolean>(() => db.isAdminLoggedIn());
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() =>
+    db.getCurrentUser()
+  );
+  const [cartItems, setCartItems] = useState<CartItem[]>(() =>
+    db.getCart(db.getCurrentUser()?.id ?? null)
+  );
+  const [orders, setOrders] = useState<OrderRecord[]>(() =>
+    db.getOrdersByUser(db.getCurrentUser()?.id ?? null)
+  );
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [accountModalMode, setAccountModalMode] = useState<
+    "login" | "register" | "profile"
+  >("login");
+  const [cartModalOpen, setCartModalOpen] = useState(false);
+  const [ordersModalOpen, setOrdersModalOpen] = useState(false);
+  const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
+
+  const visibleArts =
+    selectedCategory === "todas"
+      ? arts
+      : arts.filter((art) => art.category === selectedCategory);
+
+  const totalCartCount = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
+    [cartItems]
+  );
+
+  const paidEntriesForAdmin = useMemo(
+    () => (isAdmin ? db.getAllPaidOrdersWithUsers() : []),
+    [isAdmin, orders, arts]
+  );
+
+  const openArt = (art: ArtItem) => {
+    setSelectedArt(art);
+    setMediaIndex(0);
+  };
+
+  const closeViewer = () => {
+    setSelectedArt(null);
+    setMediaIndex(0);
+  };
+
+  const goNext = () => {
+    if (!selectedArt) return;
+    setMediaIndex((prev) =>
+      prev < selectedArt.media.length - 1 ? prev + 1 : 0
+    );
+  };
+
+  const goPrev = () => {
+    if (!selectedArt) return;
+    setMediaIndex((prev) =>
+      prev > 0 ? prev - 1 : selectedArt.media.length - 1
+    );
+  };
+
+  useEffect(() => {
+    if (!selectedArt) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeViewer();
+      if (event.key === "ArrowRight") goNext();
+      if (event.key === "ArrowLeft") goPrev();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedArt]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        userMenuRef.current &&
+        !userMenuRef.current.contains(event.target as Node)
+      ) {
+        setUserMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setUserMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [userMenuOpen]);
+
+  const handleAddToCart = (art: ArtItem) => {
+    if (!currentUser) {
+      setAccountModalMode("login");
+      setAccountModalOpen(true);
+      return;
+    }
+
+    if (art.status !== "disponivel") return;
+
+    const exists = cartItems.some((item) => item.artId === art.id);
+    const updatedCart = exists
+      ? cartItems
+      : [
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+          },
+        ];
+
+    setCartItems(updatedCart);
+    db.saveCart(currentUser.id, updatedCart);
+  };
+
+  const handleRemoveFromCart = (artId: number) => {
+    if (!currentUser) return;
+    const updatedCart = cartItems.filter((item) => item.artId !== artId);
+    setCartItems(updatedCart);
+    db.saveCart(currentUser.id, updatedCart);
+  };
+
+  const handleCheckout = (shippingOption: ShippingOption) => {
+    if (!currentUser || cartItems.length === 0) return null;
+    const order = db.createOrder(currentUser.id, cartItems, shippingOption);
+    setCartItems([]);
+    setOrders(db.getOrdersByUser(currentUser.id));
+    return order;
+  };
+
+  const handleConfirmOrderPayment = (orderId: string) => {
+    if (!currentUser) return;
+    const result = db.markOrderAsPaid(currentUser.id, orderId, arts);
+    setOrders(result.orders);
+    setArts(result.arts);
+    const paidIds = new Set(
+      result.orders
+        .find((o) => o.id === orderId)
+        ?.items.map((item) => item.artId) ?? []
+    );
+    if (paidIds.size > 0) {
+      const nextCart = cartItems.filter((item) => !paidIds.has(item.artId));
+      setCartItems(nextCart);
+      db.saveCart(currentUser.id, nextCart);
+    }
+  };
+
+  const handleDeleteOrder = (orderId: string) => {
+    if (!currentUser) return;
+    const result = db.deleteOrder(currentUser.id, orderId, arts);
+    setOrders(result.orders);
+    setArts(result.arts);
+  };
+
+  const handleLogin = (identifier: string, password: string) => {
+    const res = db.login(identifier, password);
+    if (!res.ok) {
+      return { ok: false, message: res.message };
+    }
+
+    if (res.role === "admin") {
+      setIsAdmin(true);
+      setCurrentUser(null);
+      setCartItems([]);
+      setOrders([]);
+      setAdminOrdersModalOpen(true);
+      return { ok: true };
+    }
+
+    if (res.user) {
+      setIsAdmin(false);
+      setCurrentUser(res.user);
+      setCartItems(db.getCart(res.user.id));
+      setOrders(db.getOrdersByUser(res.user.id));
+    }
+    return { ok: true };
+  };
+
+  const handleRegister = (data: {
+    fullName: string;
+    birthDate: string;
+    cpf: string;
+    whatsapp: string;
+    password: string;
+    street: string;
+    number: string;
+    neighborhood: string;
+    cityState: string;
+    avatarUrl: string;
+  }) => {
+    const res = db.registerUser(data);
+    if (res.ok && res.user) {
+      setIsAdmin(false);
+      setCurrentUser(res.user);
+      setCartItems(db.getCart(res.user.id));
+      setOrders(db.getOrdersByUser(res.user.id));
+    }
+    return { ok: res.ok, message: res.message };
+  };
+
+  const handleUpdateProfile = (data: {
+    fullName: string;
+    birthDate: string;
+    whatsapp: string;
+    password: string;
+    street: string;
+    number: string;
+    neighborhood: string;
+    cityState: string;
+    avatarUrl: string;
+  }) => {
+    if (!currentUser) return { ok: false, message: "Usuário não logado." };
+    const res = db.updateProfile(currentUser.id, data);
+    if (res.ok && res.user) {
+      setCurrentUser(res.user);
+    }
+    return { ok: res.ok, message: res.message };
+  };
+
+  const handleLogout = () => {
+    db.logout();
+    setIsAdmin(false);
+    setCurrentUser(null);
+    setCartItems([]);
+    setOrders([]);
+    setUserMenuOpen(false);
+    setAdminOrdersModalOpen(false);
+  };
+
+  const handleCartHeaderClick = () => {
+    if (!currentUser) {
+      setAccountModalMode("login");
+      setAccountModalOpen(true);
+      return;
+    }
+    setCartModalOpen(true);
+  };
+
+  const currentMedia = selectedArt ? selectedArt.media[mediaIndex] : null;
+  const hasMultipleMedia = selectedArt ? selectedArt.media.length > 1 : false;
+
+  return (
+    <div className="app-viewport">
+      <header className="top-header">
+        <a href="#inicio" className="brand-name">
+          Giovanni Vittorazze
+        </a>
+
+        <div className="header-right-controls">
+          {isAdmin ? (
+            <>
+              <button
+                type="button"
+                className="header-auth-btn"
+                onClick={() => setAdminOrdersModalOpen(true)}
+              >
+                Pedidos pagos (Admin)
+              </button>
+              <button
+                type="button"
+                className="header-auth-btn"
+                onClick={handleLogout}
+              >
+                Sair
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="header-cart-btn"
+                onClick={handleCartHeaderClick}
+                aria-label="Abrir carrinho"
+              >
+                <CartIconSvg />
+                {totalCartCount > 0 && (
+                  <span className="header-cart-badge">{totalCartCount}</span>
+                )}
+              </button>
+
+              {currentUser ? (
+                <div className="user-menu-wrapper" ref={userMenuRef}>
+                  <button
+                    type="button"
+                    className="header-user-avatar-btn"
+                    onClick={() => setUserMenuOpen((prev) => !prev)}
+                    aria-label="Menu do usuário"
+                  >
+                    <img
+                      src={currentUser.avatarUrl || DEFAULT_USER_AVATAR}
+                      alt={currentUser.fullName}
+                      className="header-user-avatar"
+                    />
+                  </button>
+
+                  {userMenuOpen && (
+                    <div className="user-dropdown-menu" role="menu">
+                      <div className="user-dropdown-name">
+                        {currentUser.fullName}
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="user-dropdown-item"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setAccountModalMode("profile");
+                          setAccountModalOpen(true);
+                        }}
+                      >
+                        Minha conta
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="user-dropdown-item"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setOrders(db.getOrdersByUser(currentUser.id));
+                          setOrdersModalOpen(true);
+                        }}
+                      >
+                        Meus pedidos
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="user-dropdown-item user-dropdown-logout"
+                        onClick={handleLogout}
+                      >
+                        Sair
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="header-auth-btn"
+                  onClick={() => {
+                    setAccountModalMode("login");
+                    setAccountModalOpen(true);
+                  }}
+                >
+                  Entrar
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </header>
+
+      <div className="middle-layout">
+        <main className="arts-scroll-area" aria-label="Galeria de artes">
+          <div className="arts-container">
+            <div
+              className="category-bar"
+              role="tablist"
+              aria-label="Separar obras por categoria"
+            >
+              {categoryOptions.map((option) => {
+                const isActive = selectedCategory === option.key;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`category-btn ${isActive ? "active" : ""}`}
+                    onClick={() => setSelectedCategory(option.key)}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="arts-grid-3x3">
+              {visibleArts.map((art) => {
+                const isAvailable = art.status === "disponivel";
+                const isInCart = cartItems.some((item) => item.artId === art.id);
+
+                return (
+                  <article key={art.id} className="art-card">
+                    <div className="art-image-box">
+                      <span
+                        className={`status-badge ${
+                          isAvailable ? "status-available" : "status-sold"
+                        }`}
+                      >
+                        {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
+                      </span>
+
+                      <button
+                        type="button"
+                        className="art-slot"
+                        onClick={() => openArt(art)}
+                        aria-label={`Abrir ${art.title}`}
+                      >
+                        <img src={art.cover} alt={art.title} loading="lazy" />
+                      </button>
+                    </div>
+
+                    <div className="art-details">
+                      <h3 className="art-title">{art.title}</h3>
+                      <p className="art-measures">
+                        <strong>Medidas:</strong> {art.measures}
+                      </p>
+                      <p className="art-description">{art.description}</p>
+
+                      {isAvailable && (
+                        <div className="art-price-row">
+                          <button
+                            type="button"
+                            className={`art-cart-btn ${isInCart ? "in-cart" : ""}`}
+                            onClick={() => handleAddToCart(art)}
+                            aria-label={`Adicionar ${art.title} ao carrinho`}
+                            title={
+                              isInCart
+                                ? "Adicionada ao carrinho"
+                                : "Adicionar ao carrinho"
+                            }
+                          >
+                            <CartIconSvg />
+                            <span>{isInCart ? "No carrinho" : "Carrinho"}</span>
+                          </button>
+                          <p className="art-price">{art.price}</p>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </main>
+
+        <aside className="sidebar-panel" aria-label="Sobre o artista">
+          <div className="artist-profile">
+            <img
+              src="/giovanni_vittorazze.JPEG"
+              alt="Giovanni Vittorazze"
+              className="artist-avatar"
+            />
+            <h2 className="artist-name">Giovanni Vittorazze</h2>
+            <p className="artist-bio">
+              “Transformo espiritualidade, cor e intenção em obras únicas —
+              mandalas, desenhos e móbiles criados à mão para harmonizar
+              ambientes e despertar boas energias.”
+            </p>
+          </div>
+        </aside>
+      </div>
+
+      <footer className="bottom-bar" aria-label="Rodapé">
+        <div className="footer-content">
+          <div className="footer-brand">
+            <strong>Giovanni Vittorazze</strong>
+            <span>Mandalas, Desenhos &amp; Móbiles Artesanais</span>
+          </div>
+
+          <div className="footer-contact">
+            <div className="footer-contact-row">
+              <span>Contato &amp; Encomendas:</span>
+              <a
+                href={`https://wa.me/5534998641993?text=${encodeURIComponent(
+                  "Olá Giovanni! Vi seu site de artes e gostaria de falar sobre contato e encomendas."
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="whatsapp-btn"
+                aria-label="Abrir conversa no WhatsApp com o número (34) 99864-1993"
+              >
+                WhatsApp • (34) 99864-1993
+              </a>
+            </div>
+            <span>
+              © {new Date().getFullYear()} Giovanni Vittorazze — Todos os direitos
+              reservados
+            </span>
+          </div>
+        </div>
+      </footer>
+
+      <AccountModal
+        isOpen={accountModalOpen}
+        initialMode={accountModalMode}
+        currentUser={currentUser}
+        onClose={() => setAccountModalOpen(false)}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onUpdateProfile={handleUpdateProfile}
+      />
+
+      <CartDrawerModal
+        isOpen={cartModalOpen}
+        items={cartItems}
+        currentUser={currentUser}
+        onClose={() => setCartModalOpen(false)}
+        onRemoveItem={handleRemoveFromCart}
+        onCheckout={handleCheckout}
+        onDeleteOrder={handleDeleteOrder}
+      />
+
+      <OrdersModal
+        isOpen={ordersModalOpen}
+        currentUser={currentUser}
+        orders={orders}
+        onClose={() => setOrdersModalOpen(false)}
+        onConfirmPayment={handleConfirmOrderPayment}
+        onDeleteOrder={handleDeleteOrder}
+      />
+
+      <AdminOrdersModal
+        isOpen={adminOrdersModalOpen}
+        isAdmin={isAdmin}
+        paidEntries={paidEntriesForAdmin}
+        onClose={() => setAdminOrdersModalOpen(false)}
+      />
+
+      {selectedArt && currentMedia && (
+        <div
+          className="lightbox-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Galeria de ${selectedArt.title}`}
+          onClick={closeViewer}
+        >
+          <button
+            type="button"
+            className="lightbox-close"
+            onClick={(e) => {
+              e.stopPropagation();
+              closeViewer();
+            }}
+            aria-label="Fechar visualização"
+          >
+            ✕
+          </button>
+
+          {hasMultipleMedia && (
+            <button
+              type="button"
+              className="lightbox-nav lightbox-prev"
+              onClick={(e) => {
+                e.stopPropagation();
+                goPrev();
+              }}
+              aria-label="Mídia anterior"
+            >
+              ‹
+            </button>
+          )}
+
+          <div
+            className="lightbox-stage"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {currentMedia.type === "video" ? (
+              <video
+                key={currentMedia.src}
+                className="lightbox-media"
+                src={currentMedia.src}
+                controls
+                autoPlay
+                playsInline
+              />
+            ) : (
+              <img
+                className="lightbox-media"
+                src={currentMedia.src}
+                alt={`${selectedArt.title} - foto ${mediaIndex + 1}`}
+              />
+            )}
+          </div>
+
+          {hasMultipleMedia && (
+            <button
+              type="button"
+              className="lightbox-nav lightbox-next"
+              onClick={(e) => {
+                e.stopPropagation();
+                goNext();
+              }}
+              aria-label="Próxima mídia"
+            >
+              ›
+            </button>
+          )}
+
+          <div className="lightbox-counter">
+            {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
+            {currentMedia.type === "video" ? " (Vídeo)" : ""}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
