@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { AccountModal } from "./components/AccountModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
+import { ArtCommentsModal } from "./components/ArtCommentsModal";
 import { CartDrawerModal } from "./components/CartDrawerModal";
 import { OrdersModal } from "./components/OrdersModal";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
 import type {
+  ArtComment,
+  ArtEngagementState,
   ArtItem,
   CategoryFilter,
   CartItem,
@@ -272,6 +275,15 @@ export function App() {
     Array<{ order: OrderRecord; buyer: UserAccount | null }>
   >([]);
 
+  const [likesCountByArt, setLikesCountByArt] = useState<Record<number, number>>(
+    {}
+  );
+  const [likedArtIds, setLikedArtIds] = useState<number[]>([]);
+  const [commentsByArt, setCommentsByArt] = useState<
+    Record<number, ArtComment[]>
+  >({});
+  const [commentsArt, setCommentsArt] = useState<ArtItem | null>(null);
+
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -283,7 +295,12 @@ export function App() {
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
 
-  // Carrega dados iniciais do Supabase
+  const applyEngagementState = (state: ArtEngagementState) => {
+    setLikesCountByArt(state.likesCountByArt);
+    setLikedArtIds(state.likedArtIds);
+    setCommentsByArt(state.commentsByArt);
+  };
+
   useEffect(() => {
     let active = true;
 
@@ -297,6 +314,7 @@ export function App() {
       const loadedAdminOrders = db.isAdminLoggedIn()
         ? await db.getAllPaidOrdersWithUsers()
         : [];
+      const engagement = await db.getArtsEngagement(loadedUser?.id ?? null);
 
       if (!active) return;
       setArts(loadedArts);
@@ -304,6 +322,7 @@ export function App() {
       setCartItems(loadedCart);
       setOrders(loadedOrders);
       setPaidEntriesForAdmin(loadedAdminOrders);
+      applyEngagementState(engagement);
     })();
 
     return () => {
@@ -456,6 +475,41 @@ export function App() {
     setArts(result.arts);
   };
 
+  const handleToggleLike = async (artId: number) => {
+    if (!currentUser) {
+      setAccountModalMode("login");
+      setAccountModalOpen(true);
+      return;
+    }
+    const nextState = await db.toggleArtLike(artId, currentUser);
+    applyEngagementState(nextState);
+  };
+
+  const handleOpenComments = (art: ArtItem) => {
+    setCommentsArt(art);
+  };
+
+  const handleAddComment = async (artId: number, content: string) => {
+    if (!currentUser) {
+      setAccountModalMode("login");
+      setAccountModalOpen(true);
+      return { ok: false, message: "Faça login para comentar." };
+    }
+    const res = await db.addArtComment(artId, currentUser, content);
+    if (res.ok && res.state) {
+      applyEngagementState(res.state);
+    }
+    return { ok: res.ok, message: res.message };
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    const nextState = await db.deleteArtComment(commentId, {
+      userId: currentUser?.id ?? null,
+      isAdmin,
+    });
+    applyEngagementState(nextState);
+  };
+
   const handleLogin = async (identifier: string, password: string) => {
     const res = await db.login(identifier, password);
     if (!res.ok) {
@@ -467,6 +521,7 @@ export function App() {
       setCurrentUser(null);
       setCartItems([]);
       setOrders([]);
+      setLikedArtIds([]);
       const adminOrders = await db.getAllPaidOrdersWithUsers();
       setPaidEntriesForAdmin(adminOrders);
       setAdminOrdersModalOpen(true);
@@ -476,12 +531,14 @@ export function App() {
     if (res.user) {
       setIsAdmin(false);
       setCurrentUser(res.user);
-      const [userCart, userOrders] = await Promise.all([
+      const [userCart, userOrders, engagement] = await Promise.all([
         db.getCart(res.user.id),
         db.getOrdersByUser(res.user.id),
+        db.getArtsEngagement(res.user.id),
       ]);
       setCartItems(userCart);
       setOrders(userOrders);
+      applyEngagementState(engagement);
     }
     return { ok: true };
   };
@@ -502,12 +559,14 @@ export function App() {
     if (res.ok && res.user) {
       setIsAdmin(false);
       setCurrentUser(res.user);
-      const [userCart, userOrders] = await Promise.all([
+      const [userCart, userOrders, engagement] = await Promise.all([
         db.getCart(res.user.id),
         db.getOrdersByUser(res.user.id),
+        db.getArtsEngagement(res.user.id),
       ]);
       setCartItems(userCart);
       setOrders(userOrders);
+      applyEngagementState(engagement);
     }
     return { ok: res.ok, message: res.message };
   };
@@ -531,7 +590,7 @@ export function App() {
     return { ok: res.ok, message: res.message };
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     db.logout();
     setIsAdmin(false);
     setCurrentUser(null);
@@ -540,6 +599,9 @@ export function App() {
     setPaidEntriesForAdmin([]);
     setUserMenuOpen(false);
     setAdminOrdersModalOpen(false);
+    setCommentsArt(null);
+    const engagement = await db.getArtsEngagement(null);
+    applyEngagementState(engagement);
   };
 
   const handleCartHeaderClick = () => {
@@ -704,6 +766,9 @@ export function App() {
               {visibleArts.map((art) => {
                 const isAvailable = art.status === "disponivel";
                 const isInCart = cartItems.some((item) => item.artId === art.id);
+                const isLiked = likedArtIds.includes(art.id);
+                const likesCount = likesCountByArt[art.id] ?? 0;
+                const commentsCount = (commentsByArt[art.id] ?? []).length;
 
                 return (
                   <article key={art.id} className="art-card">
@@ -752,6 +817,46 @@ export function App() {
                           <p className="art-price">{art.price}</p>
                         </div>
                       )}
+
+                      <div className="art-social-row">
+                        <button
+                          type="button"
+                          className={`art-like-btn ${isLiked ? "liked" : ""} ${
+                            !currentUser ? "guest-lock" : ""
+                          }`}
+                          onClick={() => handleToggleLike(art.id)}
+                          aria-label={
+                            currentUser
+                              ? `Curtir ${art.title}`
+                              : `Entre para curtir ${art.title}`
+                          }
+                          title={
+                            currentUser
+                              ? isLiked
+                                ? "Remover curtida"
+                                : "Curtir obra"
+                              : "Faça login para curtir"
+                          }
+                        >
+                          <span className="art-like-heart">
+                            {isLiked ? "♥" : "♡"}
+                          </span>
+                          <span>Curtir</span>
+                          <span className="art-social-count">{likesCount}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="art-comment-btn"
+                          onClick={() => handleOpenComments(art)}
+                          aria-label={`Ver comentários de ${art.title}`}
+                        >
+                          <span>Comentários</span>
+                          <span className="art-social-count">
+                            {commentsCount}
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -843,6 +948,21 @@ export function App() {
         onClose={() => setAdminOrdersModalOpen(false)}
       />
 
+      <ArtCommentsModal
+        art={commentsArt}
+        comments={commentsArt ? commentsByArt[commentsArt.id] ?? [] : []}
+        currentUser={currentUser}
+        isAdmin={isAdmin}
+        onClose={() => setCommentsArt(null)}
+        onRequireLogin={() => {
+          setCommentsArt(null);
+          setAccountModalMode("login");
+          setAccountModalOpen(true);
+        }}
+        onAddComment={handleAddComment}
+        onDeleteComment={handleDeleteComment}
+      />
+
       {selectedArt && currentMedia && (
         <div
           className="lightbox-overlay"
@@ -924,3 +1044,4 @@ export function App() {
 }
 
 export default App;
+  

@@ -1,10 +1,9 @@
-export type ArtStatus = "disponivel" | "vendida";
 export type ArtCategory = "desenhos" | "mandalas" | "mobiles";
 export type CategoryFilter = "todas" | ArtCategory;
+export type ArtStatus = "disponivel" | "vendida";
 export type ShippingOption = "uberaba" | "retirada";
-export type OrderStatus = "pendente_pagamento" | "pago";
 
-export interface MediaItem {
+export interface ArtMediaItem {
   type: "image" | "video";
   src: string;
 }
@@ -19,16 +18,16 @@ export interface ArtItem {
   priceValue: number;
   status: ArtStatus;
   cover: string;
-  media: MediaItem[];
+  media: ArtMediaItem[];
 }
 
 export interface UserAccount {
   id: string;
-  fullName: string; // Obrigatório (*)
-  birthDate: string; // Obrigatório (*) YYYY-MM-DD
-  cpf: string; // Não pode ser alterado após cadastrar
-  whatsapp: string; // Obrigatório (*) com DDD
-  password: string; // Obrigatório (*) para login
+  fullName: string;
+  birthDate: string;
+  cpf: string;
+  whatsapp: string;
+  password: string;
   street: string;
   number: string;
   neighborhood: string;
@@ -84,5 +83,21 @@ export interface OrderRecord {
   pixPayload: string;
   createdAt: string;
   paidAt?: string;
-  status: OrderStatus;
+  status: "pendente_pagamento" | "pago";
+}
+
+export interface ArtComment {
+  id: string;
+  artId: number;
+  userId: string;
+  authorName: string;
+  authorAvatar: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface ArtEngagementState {
+  likesCountByArt: Record<number, number>;
+  likedArtIds: number[];
+  commentsByArt: Record<number, ArtComment[]>;
 }

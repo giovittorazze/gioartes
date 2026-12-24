@@ -316,6 +316,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex: 1;
 }
 
 .art-title {
@@ -339,10 +340,13 @@ body,
   line-height: 1.45;
   min-height: calc(0.82rem * 1.45 * 3);
   color: #4b5563;
+  flex: 1;
 }
 
 .art-price-row {
   margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #f3f4f6;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -353,12 +357,12 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  padding: 6px 11px;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background-color: #16a34a;
   color: #ffffff;
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
@@ -371,7 +375,11 @@ body,
 }
 
 .art-cart-btn.in-cart {
-  background-color: #15803d;
+  background-color: #5b4be0;
+}
+
+.art-cart-btn.in-cart:hover {
+  background-color: #4b3bc9;
 }
 
 .art-price {
@@ -379,6 +387,76 @@ body,
   font-weight: 700;
   color: #111827;
   text-align: right;
+}
+
+/* Botões sociais: Curtir e Comentários */
+.art-social-row {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed #e5e7eb;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.art-like-btn,
+.art-comment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background-color: #f9fafb;
+  color: #1f2937;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.art-like-btn:hover,
+.art-comment-btn:hover {
+  background-color: #eef2ff;
+  border-color: #7c6cf0;
+  color: #5b4be0;
+  transform: translateY(-1px);
+}
+
+.art-like-btn.liked {
+  border-color: #fecdd3;
+  background-color: #fff1f2;
+  color: #e11d48;
+}
+
+.art-like-btn.liked:hover {
+  border-color: #fda4af;
+  background-color: #ffe4e6;
+  color: #be123c;
+}
+
+.art-like-heart {
+  font-size: 0.88rem;
+  line-height: 1;
+}
+
+.art-social-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: rgba(17, 24, 39, 0.08);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.art-like-btn.liked .art-social-count {
+  background-color: rgba(225, 29, 72, 0.14);
+  color: #be123c;
 }
 
 /* Lateral direita fixa com ícone redondo e apresentação */
@@ -492,7 +570,7 @@ body,
   transform: translateY(-1px);
 }
 
-/* --- Modais de Conta, Carrinho e Pedidos --- */
+/* --- Modais de Conta, Carrinho, Comentários e Pedidos --- */
 .shop-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -520,6 +598,121 @@ body,
 
 .orders-modal-card {
   max-width: 560px;
+}
+
+.art-comments-modal {
+  max-width: 540px;
+}
+
+.art-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.art-comments-empty {
+  text-align: center;
+  color: #6b7280;
+  font-size: 0.86rem;
+  padding: 18px 10px;
+}
+
+.art-comment-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+}
+
+.art-comment-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  flex-shrink: 0;
+}
+
+.art-comment-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.art-comment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: #6b7280;
+  margin-bottom: 3px;
+}
+
+.art-comment-meta strong {
+  font-size: 0.84rem;
+  color: #111827;
+}
+
+.art-comment-text {
+  font-size: 0.84rem;
+  color: #1f2937;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.art-comment-delete-btn {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid #fecaca;
+  background-color: #fef2f2;
+  color: #dc2626;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.art-comment-delete-btn:hover {
+  background-color: #fee2e2;
+}
+
+.art-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.art-comment-form textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.86rem;
+  color: #111827;
+  resize: vertical;
+}
+
+.art-comment-form textarea:focus {
+  outline: none;
+  border-color: #7c6cf0;
+}
+
+.art-comment-login-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  font-size: 0.82rem;
+  color: #374151;
 }
 
 .shop-modal-header {
@@ -1426,6 +1619,18 @@ body,
 
   .art-price {
     font-size: 0.88rem;
+  }
+
+  .art-social-row {
+    gap: 6px;
+  }
+
+  .art-like-btn,
+  .art-comment-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 5px 8px;
+    font-size: 0.74rem;
   }
 
   .bottom-bar {

@@ -1,4 +1,6 @@
 import type {
+  ArtComment,
+  ArtEngagementState,
   ArtItem,
   ArtStatus,
   CartItem,
@@ -39,7 +41,7 @@ export function normalizeCpf(cpf: string): string {
 export function formatCpf(cpf: string): string {
   const digits = normalizeCpf(cpf);
   if (digits.length !== 11) return cpf;
-  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
+  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "\$1.\$2.\$3-\$4");
 }
 
 export function normalizePhone(phone: string): string {
@@ -49,10 +51,10 @@ export function normalizePhone(phone: string): string {
 export function formatPhone(phone: string): string {
   const digits = normalizePhone(phone);
   if (digits.length === 11) {
-    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3");
+    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "(\$1) \$2-\$3");
   }
   if (digits.length === 10) {
-    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "($1) $2-$3");
+    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "(\$1) \$2-\$3");
   }
   return phone;
 }
@@ -112,6 +114,21 @@ interface DbOrderRow {
   status: "pendente_pagamento" | "pago";
 }
 
+interface DbArtLikeRow {
+  art_id: number;
+  user_id: string;
+}
+
+interface DbArtCommentRow {
+  id: string;
+  art_id: number;
+  user_id: string;
+  author_name: string;
+  author_avatar: string;
+  content: string;
+  created_at: string;
+}
+
 function mapUserRow(row: DbUserRow): UserAccount {
   return {
     id: row.id,
@@ -143,6 +160,18 @@ function mapOrderRow(row: DbOrderRow): OrderRecord {
     createdAt: row.created_at,
     paidAt: row.paid_at ?? undefined,
     status: row.status,
+  };
+}
+
+function mapCommentRow(row: DbArtCommentRow): ArtComment {
+  return {
+    id: row.id,
+    artId: Number(row.art_id),
+    userId: row.user_id,
+    authorName: row.author_name,
+    authorAvatar: row.author_avatar || DEFAULT_USER_AVATAR,
+    content: row.content,
+    createdAt: row.created_at,
   };
 }
 
@@ -528,5 +557,109 @@ export const db = {
 
     const orders = await this.getOrdersByUser(userId);
     return { orders, arts: updatedArts };
+  },
+
+  async getArtsEngagement(userId: string | null): Promise<ArtEngagementState> {
+    const [{ data: likesData }, { data: commentsData }] = await Promise.all([
+      supabase.from("art_likes").select("art_id, user_id"),
+      supabase
+        .from("art_comments")
+        .select("*")
+        .order("created_at", { ascending: true }),
+    ]);
+
+    const likesCountByArt: Record<number, number> = {};
+    const likedSet = new Set<number>();
+
+    for (const row of (likesData ?? []) as DbArtLikeRow[]) {
+      const artId = Number(row.art_id);
+      likesCountByArt[artId] = (likesCountByArt[artId] ?? 0) + 1;
+      if (userId && row.user_id === userId) {
+        likedSet.add(artId);
+      }
+    }
+
+    const commentsByArt: Record<number, ArtComment[]> = {};
+    for (const rawComment of (commentsData ?? []) as DbArtCommentRow[]) {
+      const mapped = mapCommentRow(rawComment);
+      if (!commentsByArt[mapped.artId]) {
+        commentsByArt[mapped.artId] = [];
+      }
+      commentsByArt[mapped.artId].push(mapped);
+    }
+
+    return {
+      likesCountByArt,
+      likedArtIds: Array.from(likedSet),
+      commentsByArt,
+    };
+  },
+
+  async toggleArtLike(
+    artId: number,
+    user: UserAccount
+  ): Promise<ArtEngagementState> {
+    const { data: existing } = await supabase
+      .from("art_likes")
+      .select("art_id")
+      .eq("art_id", artId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (existing) {
+      await supabase
+        .from("art_likes")
+        .delete()
+        .eq("art_id", artId)
+        .eq("user_id", user.id);
+    } else {
+      await supabase.from("art_likes").insert({
+        art_id: artId,
+        user_id: user.id,
+      });
+    }
+
+    return this.getArtsEngagement(user.id);
+  },
+
+  async addArtComment(
+    artId: number,
+    user: UserAccount,
+    content: string
+  ): Promise<{ ok: boolean; message?: string; state?: ArtEngagementState }> {
+    const cleanText = content.trim();
+    if (!cleanText) {
+      return { ok: false, message: "Escreva um comentário antes de enviar." };
+    }
+
+    const newRow: DbArtCommentRow = {
+      id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      art_id: artId,
+      user_id: user.id,
+      author_name: user.fullName,
+      author_avatar: user.avatarUrl || DEFAULT_USER_AVATAR,
+      content: cleanText,
+      created_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase.from("art_comments").insert(newRow);
+    if (error) {
+      return { ok: false, message: "Não foi possível salvar o comentário." };
+    }
+
+    const state = await this.getArtsEngagement(user.id);
+    return { ok: true, state };
+  },
+
+  async deleteArtComment(
+    commentId: string,
+    options: { userId?: string | null; isAdmin?: boolean }
+  ): Promise<ArtEngagementState> {
+    let query = supabase.from("art_comments").delete().eq("id", commentId);
+    if (!options.isAdmin && options.userId) {
+      query = query.eq("user_id", options.userId);
+    }
+    await query;
+    return this.getArtsEngagement(options.userId ?? null);
   },
 };
