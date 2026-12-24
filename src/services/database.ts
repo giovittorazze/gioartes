@@ -15,7 +15,7 @@ export const ARTIST_PIX_KEY = "09938218636";
 export const UBERABA_SHIPPING_FEE = 25;
 
 export const ADMIN_LOGIN = "admin";
-export const ADMIN_PASSWORD = "123";
+export const ADMIN_PASSWORD = "G10v4nn1";
 
 const SESSION_KEYS = {
   currentUserId: "gv_db_current_user_v1",
