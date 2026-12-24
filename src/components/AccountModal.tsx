@@ -3,9 +3,8 @@ import {
   DEFAULT_USER_AVATAR,
   formatCpf,
   formatPhone,
-  normalizeCpf,
-  normalizePhone,
 } from "../services/database";
+
 import type {
   UserAccount,
   UserProfileUpdateInput,
@@ -239,8 +238,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             {mode === "profile"
               ? "Minha conta"
               : mode === "register"
-              ? "Criar conta"
-              : "Entrar na conta"}
+                ? "Criar conta"
+                : "Entrar na conta"}
           </h2>
           <button
             type="button"
@@ -270,9 +269,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               type="button"
               role="tab"
               aria-selected={mode === "register"}
-              className={`account-tab-btn ${
-                mode === "register" ? "active" : ""
-              }`}
+              className={`account-tab-btn ${mode === "register" ? "active" : ""
+                }`}
               onClick={() => {
                 setMode("register");
                 setFeedback(null);
@@ -285,11 +283,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
         {feedback && (
           <div
-            className={`form-feedback ${
-              feedback.type === "error"
+            className={`form-feedback ${feedback.type === "error"
                 ? "form-feedback-error"
                 : "form-feedback-success"
-            }`}
+              }`}
             role="alert"
           >
             {feedback.text}
@@ -497,8 +494,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               {submitting
                 ? "Salvando..."
                 : mode === "profile"
-                ? "Salvar alterações"
-                : "Concluir cadastro"}
+                  ? "Salvar alterações"
+                  : "Concluir cadastro"}
             </button>
           </form>
         )}
