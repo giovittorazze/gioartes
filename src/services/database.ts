@@ -1,5 +1,6 @@
 import type {
   ArtItem,
+  ArtStatus,
   CartItem,
   OrderRecord,
   ShippingOption,
@@ -8,21 +9,17 @@ import type {
   UserRegistrationInput,
 } from "../types/shop";
 import { buildPixPayload } from "./pix";
+import { supabase } from "./supabaseClient";
 
 export const ARTIST_PIX_KEY = "09938218636";
 export const UBERABA_SHIPPING_FEE = 25;
 
-// Credenciais da conta administrador (altere conforme desejar)
 export const ADMIN_LOGIN = "admin";
-export const ADMIN_PASSWORD = "G10v4nn1";
+export const ADMIN_PASSWORD = "123";
 
-const STORAGE_KEYS = {
-  users: "gv_db_users_v1",
+const SESSION_KEYS = {
   currentUserId: "gv_db_current_user_v1",
   adminSession: "gv_db_admin_session_v1",
-  carts: "gv_db_carts_v1",
-  orders: "gv_db_orders_v1",
-  arts: "gv_db_arts_v1",
 };
 
 export const DEFAULT_USER_AVATAR =
@@ -42,7 +39,7 @@ export function normalizeCpf(cpf: string): string {
 export function formatCpf(cpf: string): string {
   const digits = normalizeCpf(cpf);
   if (digits.length !== 11) return cpf;
-  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "\$1.\$2.\$3-\$4");
+  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
 }
 
 export function normalizePhone(phone: string): string {
@@ -52,26 +49,12 @@ export function normalizePhone(phone: string): string {
 export function formatPhone(phone: string): string {
   const digits = normalizePhone(phone);
   if (digits.length === 11) {
-    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "(\$1) \$2-\$3");
+    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3");
   }
   if (digits.length === 10) {
-    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "(\$1) \$2-\$3");
+    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "($1) $2-$3");
   }
   return phone;
-}
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson<T>(key: string, value: T): void {
-  localStorage.setItem(key, JSON.stringify(value));
 }
 
 function validateRequiredFields(data: {
@@ -84,102 +67,171 @@ function validateRequiredFields(data: {
   neighborhood: string;
   cityState: string;
 }): string | null {
-  if (!data.fullName.trim()) {
-    return "Preencha o campo Nome completo.";
-  }
-  if (!data.birthDate.trim()) {
-    return "Preencha o campo Data de nascimento.";
-  }
-  const cleanPhone = normalizePhone(data.whatsapp);
-  if (cleanPhone.length < 10) {
+  if (!data.fullName.trim()) return "Preencha o campo Nome completo.";
+  if (!data.birthDate.trim()) return "Preencha o campo Data de nascimento.";
+  if (normalizePhone(data.whatsapp).length < 10) {
     return "Preencha o campo WhatsApp com DDD (mínimo 10 dígitos).";
   }
   if (!data.password.trim() || data.password.trim().length < 4) {
     return "Preencha o campo Senha (mínimo de 4 caracteres).";
   }
-  if (!data.street.trim()) {
-    return "Preencha o campo Rua.";
-  }
-  if (!data.number.trim()) {
-    return "Preencha o campo Número.";
-  }
-  if (!data.neighborhood.trim()) {
-    return "Preencha o campo Bairro.";
-  }
-  if (!data.cityState.trim()) {
-    return "Preencha o campo Cidade / Estado.";
-  }
+  if (!data.street.trim()) return "Preencha o campo Rua.";
+  if (!data.number.trim()) return "Preencha o campo Número.";
+  if (!data.neighborhood.trim()) return "Preencha o campo Bairro.";
+  if (!data.cityState.trim()) return "Preencha o campo Cidade / Estado.";
   return null;
 }
 
+interface DbUserRow {
+  id: string;
+  full_name: string;
+  birth_date: string;
+  cpf: string;
+  whatsapp: string;
+  password: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  city_state: string;
+  avatar_url: string;
+  created_at: string;
+}
+
+interface DbOrderRow {
+  id: string;
+  user_id: string;
+  items: CartItem[];
+  subtotal_value: number | string;
+  shipping_option: ShippingOption;
+  shipping_value: number | string;
+  total_value: number | string;
+  pix_key: string;
+  pix_payload: string;
+  created_at: string;
+  paid_at: string | null;
+  status: "pendente_pagamento" | "pago";
+}
+
+function mapUserRow(row: DbUserRow): UserAccount {
+  return {
+    id: row.id,
+    fullName: row.full_name,
+    birthDate: row.birth_date,
+    cpf: row.cpf,
+    whatsapp: row.whatsapp,
+    password: row.password,
+    street: row.street,
+    number: row.number,
+    neighborhood: row.neighborhood,
+    cityState: row.city_state,
+    avatarUrl: row.avatar_url || DEFAULT_USER_AVATAR,
+    createdAt: row.created_at,
+  };
+}
+
+function mapOrderRow(row: DbOrderRow): OrderRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    items: Array.isArray(row.items) ? row.items : [],
+    subtotalValue: Number(row.subtotal_value ?? 0),
+    shippingOption: row.shipping_option,
+    shippingValue: Number(row.shipping_value ?? 0),
+    totalValue: Number(row.total_value ?? 0),
+    pixKey: row.pix_key,
+    pixPayload: row.pix_payload,
+    createdAt: row.created_at,
+    paidAt: row.paid_at ?? undefined,
+    status: row.status,
+  };
+}
+
 export const db = {
-  getArts(fallbackArts: ArtItem[]): ArtItem[] {
-    const saved = readJson<ArtItem[] | null>(STORAGE_KEYS.arts, null);
-    if (!saved || !Array.isArray(saved) || saved.length === 0) {
-      writeJson(STORAGE_KEYS.arts, fallbackArts);
+  async getArts(fallbackArts: ArtItem[]): Promise<ArtItem[]> {
+    const { data, error } = await supabase.from("arts").select("id, status");
+    if (error || !data) return fallbackArts;
+
+    if (data.length === 0) {
+      await supabase.from("arts").upsert(
+        fallbackArts.map((a) => ({ id: a.id, status: a.status })),
+        { onConflict: "id" }
+      );
       return fallbackArts;
     }
 
-    const savedById = new Map(saved.map((art) => [art.id, art]));
-    return fallbackArts.map((baseArt) => {
-      const existing = savedById.get(baseArt.id);
-      return existing ? { ...baseArt, status: existing.status } : baseArt;
-    });
+    const statusById = new Map<number, ArtStatus>(
+      data.map((row: { id: number; status: ArtStatus }) => [row.id, row.status])
+    );
+
+    return fallbackArts.map((baseArt) => ({
+      ...baseArt,
+      status: statusById.get(baseArt.id) ?? baseArt.status,
+    }));
   },
 
-  saveArts(arts: ArtItem[]): void {
-    writeJson(STORAGE_KEYS.arts, arts);
+  async saveArts(arts: ArtItem[]): Promise<void> {
+    await supabase.from("arts").upsert(
+      arts.map((art) => ({
+        id: art.id,
+        status: art.status,
+        updated_at: new Date().toISOString(),
+      })),
+      { onConflict: "id" }
+    );
   },
 
   isAdminLoggedIn(): boolean {
-    return Boolean(readJson<boolean>(STORAGE_KEYS.adminSession, false));
+    return localStorage.getItem(SESSION_KEYS.adminSession) === "true";
   },
 
-  logoutAdmin(): void {
-    writeJson(STORAGE_KEYS.adminSession, false);
-  },
+  async getAllPaidOrdersWithUsers(): Promise<
+    Array<{ order: OrderRecord; buyer: UserAccount | null }>
+  > {
+    const [{ data: ordersData }, { data: usersData }] = await Promise.all([
+      supabase
+        .from("orders")
+        .select("*")
+        .eq("status", "pago")
+        .order("paid_at", { ascending: false }),
+      supabase.from("users").select("*"),
+    ]);
 
-  getAllPaidOrdersWithUsers(): Array<{
-    order: OrderRecord;
-    buyer: UserAccount | null;
-  }> {
-    const allOrders = readJson<OrderRecord[]>(STORAGE_KEYS.orders, []);
-    const users = this.getUsers();
+    const users = (usersData ?? []).map((r) => mapUserRow(r as DbUserRow));
     const userMap = new Map(users.map((u) => [u.id, u]));
 
-    return allOrders
-      .filter((order) => order.status === "pago")
-      .sort((a, b) =>
-        (b.paidAt || b.createdAt).localeCompare(a.paidAt || a.createdAt)
-      )
-      .map((order) => ({
+    return ((ordersData ?? []) as DbOrderRow[]).map((row) => {
+      const order = mapOrderRow(row);
+      return {
         order,
         buyer: userMap.get(order.userId) ?? null,
-      }));
+      };
+    });
   },
 
-  getUsers(): UserAccount[] {
-    return readJson<UserAccount[]>(STORAGE_KEYS.users, []);
-  },
-
-  getCurrentUser(): UserAccount | null {
-    const currentId = readJson<string | null>(STORAGE_KEYS.currentUserId, null);
+  async getCurrentUser(): Promise<UserAccount | null> {
+    const currentId = localStorage.getItem(SESSION_KEYS.currentUserId);
     if (!currentId) return null;
-    const users = this.getUsers();
-    return users.find((u) => u.id === currentId) ?? null;
+
+    const { data, error } = await supabase
+      .from("users")
+      .select("*")
+      .eq("id", currentId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return mapUserRow(data as DbUserRow);
   },
 
-  login(
+  async login(
     identifierInput: string,
     passwordInput: string
-  ): {
+  ): Promise<{
     ok: boolean;
     role?: "admin" | "user";
     message?: string;
     user?: UserAccount;
-  } {
+  }> {
     const trimmedId = identifierInput.trim();
-
     if (!trimmedId) {
       return { ok: false, message: "Informe seu CPF ou login." };
     }
@@ -187,11 +239,10 @@ export const db = {
       return { ok: false, message: "Informe a sua senha." };
     }
 
-    // Identificação automática de administrador
     if (trimmedId.toLowerCase() === ADMIN_LOGIN.toLowerCase()) {
       if (passwordInput === ADMIN_PASSWORD) {
-        writeJson(STORAGE_KEYS.adminSession, true);
-        writeJson(STORAGE_KEYS.currentUserId, null);
+        localStorage.setItem(SESSION_KEYS.adminSession, "true");
+        localStorage.removeItem(SESSION_KEYS.currentUserId);
         return { ok: true, role: "admin" };
       }
       return { ok: false, message: "Senha de administrador incorreta." };
@@ -202,131 +253,161 @@ export const db = {
       return { ok: false, message: "Informe um CPF válido com 11 dígitos." };
     }
 
-    const user = this.getUsers().find((u) => normalizeCpf(u.cpf) === cleanCpf);
-    if (!user) {
+    const { data, error } = await supabase
+      .from("users")
+      .select("*")
+      .eq("cpf", cleanCpf)
+      .maybeSingle();
+
+    if (error || !data) {
       return {
         ok: false,
-        message: "CPF não encontrado. Clique em 'Não é registrado ainda? Registrar'.",
+        message:
+          "CPF não encontrado. Clique em 'Não é registrado ainda? Registrar'.",
       };
     }
 
+    const user = mapUserRow(data as DbUserRow);
     if (user.password && user.password !== passwordInput) {
       return { ok: false, message: "Senha incorreta." };
     }
 
-    writeJson(STORAGE_KEYS.adminSession, false);
-    writeJson(STORAGE_KEYS.currentUserId, user.id);
+    localStorage.setItem(SESSION_KEYS.adminSession, "false");
+    localStorage.setItem(SESSION_KEYS.currentUserId, user.id);
     return { ok: true, role: "user", user };
   },
 
   logout(): void {
-    writeJson(STORAGE_KEYS.currentUserId, null);
-    writeJson(STORAGE_KEYS.adminSession, false);
+    localStorage.removeItem(SESSION_KEYS.currentUserId);
+    localStorage.setItem(SESSION_KEYS.adminSession, "false");
   },
 
-  registerUser(
+  async registerUser(
     input: UserRegistrationInput
-  ): { ok: boolean; message?: string; user?: UserAccount } {
+  ): Promise<{ ok: boolean; message?: string; user?: UserAccount }> {
     const fieldError = validateRequiredFields(input);
-    if (fieldError) {
-      return { ok: false, message: fieldError };
-    }
+    if (fieldError) return { ok: false, message: fieldError };
 
     const cleanCpf = normalizeCpf(input.cpf);
     if (cleanCpf.length !== 11) {
       return { ok: false, message: "Preencha um CPF válido com 11 dígitos." };
     }
 
-    const users = this.getUsers();
-    const cpfExists = users.some((u) => normalizeCpf(u.cpf) === cleanCpf);
-    if (cpfExists) {
+    const { data: existing } = await supabase
+      .from("users")
+      .select("id")
+      .eq("cpf", cleanCpf)
+      .maybeSingle();
+
+    if (existing) {
       return {
         ok: false,
         message: "Este CPF já está cadastrado. Entre na sua conta para acessar.",
       };
     }
 
-    const newUser: UserAccount = {
+    const newRow: DbUserRow = {
       id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      fullName: input.fullName.trim(),
-      birthDate: input.birthDate.trim(),
+      full_name: input.fullName.trim(),
+      birth_date: input.birthDate.trim(),
       cpf: cleanCpf,
       whatsapp: normalizePhone(input.whatsapp),
       password: input.password,
       street: input.street.trim(),
       number: input.number.trim(),
       neighborhood: input.neighborhood.trim(),
-      cityState: input.cityState.trim(),
-      avatarUrl: input.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
-      createdAt: new Date().toISOString(),
+      city_state: input.cityState.trim(),
+      avatar_url: input.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
+      created_at: new Date().toISOString(),
     };
 
-    writeJson(STORAGE_KEYS.users, [...users, newUser]);
-    writeJson(STORAGE_KEYS.adminSession, false);
-    writeJson(STORAGE_KEYS.currentUserId, newUser.id);
-    return { ok: true, user: newUser };
+    const { data, error } = await supabase
+      .from("users")
+      .insert(newRow)
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      return { ok: false, message: "Não foi possível concluir o cadastro." };
+    }
+
+    const user = mapUserRow(data as DbUserRow);
+    localStorage.setItem(SESSION_KEYS.adminSession, "false");
+    localStorage.setItem(SESSION_KEYS.currentUserId, user.id);
+    return { ok: true, user };
   },
 
-  updateProfile(
+  async updateProfile(
     userId: string,
     input: UserProfileUpdateInput
-  ): { ok: boolean; message?: string; user?: UserAccount } {
+  ): Promise<{ ok: boolean; message?: string; user?: UserAccount }> {
     const fieldError = validateRequiredFields(input);
-    if (fieldError) {
-      return { ok: false, message: fieldError };
+    if (fieldError) return { ok: false, message: fieldError };
+
+    const { data, error } = await supabase
+      .from("users")
+      .update({
+        full_name: input.fullName.trim(),
+        birth_date: input.birthDate.trim(),
+        whatsapp: normalizePhone(input.whatsapp),
+        password: input.password,
+        street: input.street.trim(),
+        number: input.number.trim(),
+        neighborhood: input.neighborhood.trim(),
+        city_state: input.cityState.trim(),
+        avatar_url: input.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
+      })
+      .eq("id", userId)
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      return { ok: false, message: "Não foi possível atualizar os dados." };
     }
 
-    const users = this.getUsers();
-    const idx = users.findIndex((u) => u.id === userId);
-    if (idx === -1) {
-      return { ok: false, message: "Usuário não encontrado." };
-    }
-
-    const updated: UserAccount = {
-      ...users[idx],
-      fullName: input.fullName.trim(),
-      birthDate: input.birthDate.trim(),
-      whatsapp: normalizePhone(input.whatsapp),
-      password: input.password,
-      street: input.street.trim(),
-      number: input.number.trim(),
-      neighborhood: input.neighborhood.trim(),
-      cityState: input.cityState.trim(),
-      avatarUrl:
-        input.avatarUrl?.trim() || users[idx].avatarUrl || DEFAULT_USER_AVATAR,
-    };
-
-    users[idx] = updated;
-    writeJson(STORAGE_KEYS.users, users);
-    return { ok: true, user: updated };
+    return { ok: true, user: mapUserRow(data as DbUserRow) };
   },
 
-  getCart(userId: string | null): CartItem[] {
+  async getCart(userId: string | null): Promise<CartItem[]> {
     if (!userId) return [];
-    const allCarts = readJson<Record<string, CartItem[]>>(STORAGE_KEYS.carts, {});
-    return allCarts[userId] ?? [];
+    const { data, error } = await supabase
+      .from("carts")
+      .select("items")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error || !data || !Array.isArray(data.items)) return [];
+    return data.items as CartItem[];
   },
 
-  saveCart(userId: string, items: CartItem[]): void {
-    const allCarts = readJson<Record<string, CartItem[]>>(STORAGE_KEYS.carts, {});
-    allCarts[userId] = items;
-    writeJson(STORAGE_KEYS.carts, allCarts);
+  async saveCart(userId: string, items: CartItem[]): Promise<void> {
+    await supabase.from("carts").upsert(
+      {
+        user_id: userId,
+        items,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
   },
 
-  getOrdersByUser(userId: string | null): OrderRecord[] {
+  async getOrdersByUser(userId: string | null): Promise<OrderRecord[]> {
     if (!userId) return [];
-    const orders = readJson<OrderRecord[]>(STORAGE_KEYS.orders, []);
-    return orders
-      .filter((order) => order.userId === userId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const { data, error } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error || !data) return [];
+    return (data as DbOrderRow[]).map(mapOrderRow);
   },
 
-  createOrder(
+  async createOrder(
     userId: string,
     items: CartItem[],
     shippingOption: ShippingOption
-  ): OrderRecord {
-    const orders = readJson<OrderRecord[]>(STORAGE_KEYS.orders, []);
+  ): Promise<OrderRecord | null> {
     const subtotalValue = items.reduce(
       (sum, item) => sum + item.priceValue * item.quantity,
       0
@@ -344,97 +425,104 @@ export const db = {
       txId: orderId,
     });
 
-    const order: OrderRecord = {
+    const newRow: DbOrderRow = {
       id: orderId,
-      userId,
+      user_id: userId,
       items,
-      subtotalValue,
-      shippingOption,
-      shippingValue,
-      totalValue,
-      pixKey: ARTIST_PIX_KEY,
-      pixPayload,
-      createdAt: new Date().toISOString(),
+      subtotal_value: subtotalValue,
+      shipping_option: shippingOption,
+      shipping_value: shippingValue,
+      total_value: totalValue,
+      pix_key: ARTIST_PIX_KEY,
+      pix_payload: pixPayload,
+      created_at: new Date().toISOString(),
+      paid_at: null,
       status: "pendente_pagamento",
     };
 
-    writeJson(STORAGE_KEYS.orders, [...orders, order]);
-    this.saveCart(userId, []);
-    return order;
+    const { data, error } = await supabase
+      .from("orders")
+      .insert(newRow)
+      .select("*")
+      .single();
+
+    if (error || !data) return null;
+    await this.saveCart(userId, []);
+    return mapOrderRow(data as DbOrderRow);
   },
 
-  markOrderAsPaid(
+  async markOrderAsPaid(
     userId: string,
     orderId: string,
     currentArts: ArtItem[]
-  ): { orders: OrderRecord[]; arts: ArtItem[] } {
-    const allOrders = readJson<OrderRecord[]>(STORAGE_KEYS.orders, []);
-    let paidArtIds = new Set<number>();
+  ): Promise<{ orders: OrderRecord[]; arts: ArtItem[] }> {
+    const paidAt = new Date().toISOString();
+    const { data: updatedOrderRow } = await supabase
+      .from("orders")
+      .update({ status: "pago", paid_at: paidAt })
+      .eq("id", orderId)
+      .eq("user_id", userId)
+      .select("*")
+      .maybeSingle();
 
-    const updatedOrders = allOrders.map((order) => {
-      if (order.id === orderId && order.userId === userId) {
-        paidArtIds = new Set((order.items ?? []).map((item) => item.artId));
-        return {
-          ...order,
-          status: "pago" as const,
-          paidAt: order.paidAt || new Date().toISOString(),
-        };
-      }
-      return order;
-    });
-
-    writeJson(STORAGE_KEYS.orders, updatedOrders);
+    const paidArtIds = new Set(
+      ((updatedOrderRow?.items as CartItem[]) ?? []).map((i) => i.artId)
+    );
 
     const updatedArts = currentArts.map((art) =>
       paidArtIds.has(art.id) ? { ...art, status: "vendida" as const } : art
     );
-    this.saveArts(updatedArts);
+    if (paidArtIds.size > 0) {
+      await this.saveArts(updatedArts);
+    }
 
-    const userOrders = updatedOrders
-      .filter((order) => order.userId === userId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-    return { orders: userOrders, arts: updatedArts };
+    const orders = await this.getOrdersByUser(userId);
+    return { orders, arts: updatedArts };
   },
 
-  deleteOrder(
+  async deleteOrder(
     userId: string,
     orderId: string,
     currentArts: ArtItem[]
-  ): { orders: OrderRecord[]; arts: ArtItem[] } {
-    const allOrders = readJson<OrderRecord[]>(STORAGE_KEYS.orders, []);
-    const targetOrder = allOrders.find(
-      (order) => order.id === orderId && order.userId === userId
-    );
-    const remainingOrders = allOrders.filter(
-      (order) => !(order.id === orderId && order.userId === userId)
-    );
+  ): Promise<{ orders: OrderRecord[]; arts: ArtItem[] }> {
+    const { data: targetRow } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("id", orderId)
+      .eq("user_id", userId)
+      .maybeSingle();
 
-    writeJson(STORAGE_KEYS.orders, remainingOrders);
+    await supabase
+      .from("orders")
+      .delete()
+      .eq("id", orderId)
+      .eq("user_id", userId);
 
     let updatedArts = currentArts;
-    if (targetOrder && targetOrder.status === "pago") {
-      const stillPaidArtIds = new Set(
-        remainingOrders
-          .filter((o) => o.status === "pago")
-          .flatMap((o) => (o.items ?? []).map((item) => item.artId))
+    if (targetRow && targetRow.status === "pago") {
+      const { data: remainingPaid } = await supabase
+        .from("orders")
+        .select("items")
+        .eq("status", "pago");
+
+      const stillPaidIds = new Set(
+        (remainingPaid ?? []).flatMap((r: { items?: CartItem[] }) =>
+          (r.items ?? []).map((item) => item.artId)
+        )
       );
       const candidateIds = new Set(
-        (targetOrder.items ?? []).map((item) => item.artId)
+        ((targetRow.items as CartItem[]) ?? []).map((item) => item.artId)
       );
 
       updatedArts = currentArts.map((art) =>
-        candidateIds.has(art.id) && !stillPaidArtIds.has(art.id)
+        candidateIds.has(art.id) && !stillPaidIds.has(art.id)
           ? { ...art, status: "disponivel" as const }
           : art
       );
-      this.saveArts(updatedArts);
+      await this.saveArts(updatedArts);
     }
 
-    const userOrders = remainingOrders
-      .filter((order) => order.userId === userId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-    return { orders: userOrders, arts: updatedArts };
+    const orders = await this.getOrdersByUser(userId);
+    return { orders, arts: updatedArts };
   },
 };

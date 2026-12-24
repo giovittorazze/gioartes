@@ -258,22 +258,20 @@ function CartIconSvg() {
 }
 
 export function App() {
-  const [arts, setArts] = useState<ArtItem[]>(() => db.getArts(initialArtItems));
+  const [arts, setArts] = useState<ArtItem[]>(initialArtItems);
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>("todas");
   const [selectedArt, setSelectedArt] = useState<ArtItem | null>(null);
   const [mediaIndex, setMediaIndex] = useState<number>(0);
 
   const [isAdmin, setIsAdmin] = useState<boolean>(() => db.isAdminLoggedIn());
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() =>
-    db.getCurrentUser()
-  );
-  const [cartItems, setCartItems] = useState<CartItem[]>(() =>
-    db.getCart(db.getCurrentUser()?.id ?? null)
-  );
-  const [orders, setOrders] = useState<OrderRecord[]>(() =>
-    db.getOrdersByUser(db.getCurrentUser()?.id ?? null)
-  );
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [paidEntriesForAdmin, setPaidEntriesForAdmin] = useState<
+    Array<{ order: OrderRecord; buyer: UserAccount | null }>
+  >([]);
+
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -285,6 +283,34 @@ export function App() {
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
 
+  // Carrega dados iniciais do Supabase
+  useEffect(() => {
+    let active = true;
+
+    (async () => {
+      const loadedArts = await db.getArts(initialArtItems);
+      const loadedUser = await db.getCurrentUser();
+      const loadedCart = loadedUser ? await db.getCart(loadedUser.id) : [];
+      const loadedOrders = loadedUser
+        ? await db.getOrdersByUser(loadedUser.id)
+        : [];
+      const loadedAdminOrders = db.isAdminLoggedIn()
+        ? await db.getAllPaidOrdersWithUsers()
+        : [];
+
+      if (!active) return;
+      setArts(loadedArts);
+      setCurrentUser(loadedUser);
+      setCartItems(loadedCart);
+      setOrders(loadedOrders);
+      setPaidEntriesForAdmin(loadedAdminOrders);
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const visibleArts =
     selectedCategory === "todas"
       ? arts
@@ -293,11 +319,6 @@ export function App() {
   const totalCartCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
     [cartItems]
-  );
-
-  const paidEntriesForAdmin = useMemo(
-    () => (isAdmin ? db.getAllPaidOrdersWithUsers() : []),
-    [isAdmin, orders, arts]
   );
 
   const openArt = (art: ArtItem) => {
@@ -364,7 +385,7 @@ export function App() {
     };
   }, [userMenuOpen]);
 
-  const handleAddToCart = (art: ArtItem) => {
+  const handleAddToCart = async (art: ArtItem) => {
     if (!currentUser) {
       setAccountModalMode("login");
       setAccountModalOpen(true);
@@ -390,27 +411,30 @@ export function App() {
         ];
 
     setCartItems(updatedCart);
-    db.saveCart(currentUser.id, updatedCart);
+    await db.saveCart(currentUser.id, updatedCart);
   };
 
-  const handleRemoveFromCart = (artId: number) => {
+  const handleRemoveFromCart = async (artId: number) => {
     if (!currentUser) return;
     const updatedCart = cartItems.filter((item) => item.artId !== artId);
     setCartItems(updatedCart);
-    db.saveCart(currentUser.id, updatedCart);
+    await db.saveCart(currentUser.id, updatedCart);
   };
 
-  const handleCheckout = (shippingOption: ShippingOption) => {
+  const handleCheckout = async (shippingOption: ShippingOption) => {
     if (!currentUser || cartItems.length === 0) return null;
-    const order = db.createOrder(currentUser.id, cartItems, shippingOption);
-    setCartItems([]);
-    setOrders(db.getOrdersByUser(currentUser.id));
+    const order = await db.createOrder(currentUser.id, cartItems, shippingOption);
+    if (order) {
+      setCartItems([]);
+      const userOrders = await db.getOrdersByUser(currentUser.id);
+      setOrders(userOrders);
+    }
     return order;
   };
 
-  const handleConfirmOrderPayment = (orderId: string) => {
+  const handleConfirmOrderPayment = async (orderId: string) => {
     if (!currentUser) return;
-    const result = db.markOrderAsPaid(currentUser.id, orderId, arts);
+    const result = await db.markOrderAsPaid(currentUser.id, orderId, arts);
     setOrders(result.orders);
     setArts(result.arts);
     const paidIds = new Set(
@@ -421,19 +445,19 @@ export function App() {
     if (paidIds.size > 0) {
       const nextCart = cartItems.filter((item) => !paidIds.has(item.artId));
       setCartItems(nextCart);
-      db.saveCart(currentUser.id, nextCart);
+      await db.saveCart(currentUser.id, nextCart);
     }
   };
 
-  const handleDeleteOrder = (orderId: string) => {
+  const handleDeleteOrder = async (orderId: string) => {
     if (!currentUser) return;
-    const result = db.deleteOrder(currentUser.id, orderId, arts);
+    const result = await db.deleteOrder(currentUser.id, orderId, arts);
     setOrders(result.orders);
     setArts(result.arts);
   };
 
-  const handleLogin = (identifier: string, password: string) => {
-    const res = db.login(identifier, password);
+  const handleLogin = async (identifier: string, password: string) => {
+    const res = await db.login(identifier, password);
     if (!res.ok) {
       return { ok: false, message: res.message };
     }
@@ -443,6 +467,8 @@ export function App() {
       setCurrentUser(null);
       setCartItems([]);
       setOrders([]);
+      const adminOrders = await db.getAllPaidOrdersWithUsers();
+      setPaidEntriesForAdmin(adminOrders);
       setAdminOrdersModalOpen(true);
       return { ok: true };
     }
@@ -450,13 +476,17 @@ export function App() {
     if (res.user) {
       setIsAdmin(false);
       setCurrentUser(res.user);
-      setCartItems(db.getCart(res.user.id));
-      setOrders(db.getOrdersByUser(res.user.id));
+      const [userCart, userOrders] = await Promise.all([
+        db.getCart(res.user.id),
+        db.getOrdersByUser(res.user.id),
+      ]);
+      setCartItems(userCart);
+      setOrders(userOrders);
     }
     return { ok: true };
   };
 
-  const handleRegister = (data: {
+  const handleRegister = async (data: {
     fullName: string;
     birthDate: string;
     cpf: string;
@@ -468,17 +498,21 @@ export function App() {
     cityState: string;
     avatarUrl: string;
   }) => {
-    const res = db.registerUser(data);
+    const res = await db.registerUser(data);
     if (res.ok && res.user) {
       setIsAdmin(false);
       setCurrentUser(res.user);
-      setCartItems(db.getCart(res.user.id));
-      setOrders(db.getOrdersByUser(res.user.id));
+      const [userCart, userOrders] = await Promise.all([
+        db.getCart(res.user.id),
+        db.getOrdersByUser(res.user.id),
+      ]);
+      setCartItems(userCart);
+      setOrders(userOrders);
     }
     return { ok: res.ok, message: res.message };
   };
 
-  const handleUpdateProfile = (data: {
+  const handleUpdateProfile = async (data: {
     fullName: string;
     birthDate: string;
     whatsapp: string;
@@ -490,7 +524,7 @@ export function App() {
     avatarUrl: string;
   }) => {
     if (!currentUser) return { ok: false, message: "Usuário não logado." };
-    const res = db.updateProfile(currentUser.id, data);
+    const res = await db.updateProfile(currentUser.id, data);
     if (res.ok && res.user) {
       setCurrentUser(res.user);
     }
@@ -503,6 +537,7 @@ export function App() {
     setCurrentUser(null);
     setCartItems([]);
     setOrders([]);
+    setPaidEntriesForAdmin([]);
     setUserMenuOpen(false);
     setAdminOrdersModalOpen(false);
   };
@@ -514,6 +549,20 @@ export function App() {
       return;
     }
     setCartModalOpen(true);
+  };
+
+  const handleOpenAdminOrders = async () => {
+    const adminOrders = await db.getAllPaidOrdersWithUsers();
+    setPaidEntriesForAdmin(adminOrders);
+    setAdminOrdersModalOpen(true);
+  };
+
+  const handleOpenUserOrders = async () => {
+    if (!currentUser) return;
+    setUserMenuOpen(false);
+    const userOrders = await db.getOrdersByUser(currentUser.id);
+    setOrders(userOrders);
+    setOrdersModalOpen(true);
   };
 
   const currentMedia = selectedArt ? selectedArt.media[mediaIndex] : null;
@@ -532,7 +581,7 @@ export function App() {
               <button
                 type="button"
                 className="header-auth-btn"
-                onClick={() => setAdminOrdersModalOpen(true)}
+                onClick={handleOpenAdminOrders}
               >
                 Pedidos pagos (Admin)
               </button>
@@ -594,11 +643,7 @@ export function App() {
                         type="button"
                         role="menuitem"
                         className="user-dropdown-item"
-                        onClick={() => {
-                          setUserMenuOpen(false);
-                          setOrders(db.getOrdersByUser(currentUser.id));
-                          setOrdersModalOpen(true);
-                        }}
+                        onClick={handleOpenUserOrders}
                       >
                         Meus pedidos
                       </button>
