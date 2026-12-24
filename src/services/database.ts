@@ -34,6 +34,10 @@ export const DEFAULT_USER_AVATAR =
     </svg>
   `);
 
+export function normalizeLogin(login: string): string {
+  return login.trim().toLowerCase();
+}
+
 export function normalizeCpf(cpf: string): string {
   return cpf.replace(/\D/g, "").slice(0, 11);
 }
@@ -41,7 +45,7 @@ export function normalizeCpf(cpf: string): string {
 export function formatCpf(cpf: string): string {
   const digits = normalizeCpf(cpf);
   if (digits.length !== 11) return cpf;
-  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "\$1.\$2.\$3-\$4");
+  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
 }
 
 export function normalizePhone(phone: string): string {
@@ -51,15 +55,16 @@ export function normalizePhone(phone: string): string {
 export function formatPhone(phone: string): string {
   const digits = normalizePhone(phone);
   if (digits.length === 11) {
-    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "(\$1) \$2-\$3");
+    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3");
   }
   if (digits.length === 10) {
-    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "(\$1) \$2-\$3");
+    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "($1) $2-$3");
   }
   return phone;
 }
 
 function validateRequiredFields(data: {
+  login: string;
   fullName: string;
   birthDate: string;
   whatsapp: string;
@@ -69,6 +74,14 @@ function validateRequiredFields(data: {
   neighborhood: string;
   cityState: string;
 }): string | null {
+  const cleanLogin = data.login.trim();
+  if (!cleanLogin) return "Preencha o campo Login.";
+  if (cleanLogin.length < 3) {
+    return "O campo Login deve ter pelo menos 3 caracteres.";
+  }
+  if (normalizeLogin(cleanLogin) === ADMIN_LOGIN.toLowerCase()) {
+    return "Este Login não está disponível.";
+  }
   if (!data.fullName.trim()) return "Preencha o campo Nome completo.";
   if (!data.birthDate.trim()) return "Preencha o campo Data de nascimento.";
   if (normalizePhone(data.whatsapp).length < 10) {
@@ -86,6 +99,7 @@ function validateRequiredFields(data: {
 
 interface DbUserRow {
   id: string;
+  login?: string | null;
   full_name: string;
   birth_date: string;
   cpf: string;
@@ -132,6 +146,7 @@ interface DbArtCommentRow {
 function mapUserRow(row: DbUserRow): UserAccount {
   return {
     id: row.id,
+    login: row.login?.trim() || row.cpf,
     fullName: row.full_name,
     birthDate: row.birth_date,
     cpf: row.cpf,
@@ -281,26 +296,41 @@ export const db = {
       return { ok: false, message: "Senha de administrador incorreta." };
     }
 
+    let matchedRow: DbUserRow | null = null;
     const cleanCpf = normalizeCpf(trimmedId);
-    if (cleanCpf.length !== 11) {
-      return { ok: false, message: "Informe um CPF válido com 11 dígitos." };
+
+    if (cleanCpf.length === 11) {
+      const { data, error } = await supabase
+        .from("users")
+        .select("*")
+        .eq("cpf", cleanCpf)
+        .maybeSingle();
+      if (!error && data) {
+        matchedRow = data as DbUserRow;
+      }
     }
 
-    const { data, error } = await supabase
-      .from("users")
-      .select("*")
-      .eq("cpf", cleanCpf)
-      .maybeSingle();
+    if (!matchedRow) {
+      const cleanLogin = normalizeLogin(trimmedId);
+      const { data, error } = await supabase
+        .from("users")
+        .select("*")
+        .ilike("login", cleanLogin)
+        .maybeSingle();
+      if (!error && data) {
+        matchedRow = data as DbUserRow;
+      }
+    }
 
-    if (error || !data) {
+    if (!matchedRow) {
       return {
         ok: false,
         message:
-          "CPF não encontrado. Clique em 'Não é registrado ainda? Registrar'.",
+          "Usuário não encontrado. Verifique seu Login/CPF ou clique em 'Não é registrado ainda? Registrar'.",
       };
     }
 
-    const user = mapUserRow(data as DbUserRow);
+    const user = mapUserRow(matchedRow);
     if (user.password && user.password !== passwordInput) {
       return { ok: false, message: "Senha incorreta." };
     }
@@ -321,26 +351,39 @@ export const db = {
     const fieldError = validateRequiredFields(input);
     if (fieldError) return { ok: false, message: fieldError };
 
+    const cleanLogin = input.login.trim();
+    const normalizedLogin = normalizeLogin(cleanLogin);
     const cleanCpf = normalizeCpf(input.cpf);
     if (cleanCpf.length !== 11) {
       return { ok: false, message: "Preencha um CPF válido com 11 dígitos." };
     }
 
-    const { data: existing } = await supabase
-      .from("users")
-      .select("id")
-      .eq("cpf", cleanCpf)
-      .maybeSingle();
+    const [{ data: existingCpf }, { data: existingLogin }] = await Promise.all([
+      supabase.from("users").select("id").eq("cpf", cleanCpf).maybeSingle(),
+      supabase
+        .from("users")
+        .select("id")
+        .ilike("login", normalizedLogin)
+        .maybeSingle(),
+    ]);
 
-    if (existing) {
+    if (existingCpf) {
       return {
         ok: false,
         message: "Este CPF já está cadastrado. Entre na sua conta para acessar.",
       };
     }
 
+    if (existingLogin) {
+      return {
+        ok: false,
+        message: "Este Login já está em uso. Escolha outro login.",
+      };
+    }
+
     const newRow: DbUserRow = {
       id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      login: cleanLogin,
       full_name: input.fullName.trim(),
       birth_date: input.birthDate.trim(),
       cpf: cleanCpf,
@@ -377,9 +420,27 @@ export const db = {
     const fieldError = validateRequiredFields(input);
     if (fieldError) return { ok: false, message: fieldError };
 
+    const cleanLogin = input.login.trim();
+    const normalizedLogin = normalizeLogin(cleanLogin);
+
+    const { data: conflictUser } = await supabase
+      .from("users")
+      .select("id")
+      .ilike("login", normalizedLogin)
+      .neq("id", userId)
+      .maybeSingle();
+
+    if (conflictUser) {
+      return {
+        ok: false,
+        message: "Este Login já está em uso por outra conta.",
+      };
+    }
+
     const { data, error } = await supabase
       .from("users")
       .update({
+        login: cleanLogin,
         full_name: input.fullName.trim(),
         birth_date: input.birthDate.trim(),
         whatsapp: normalizePhone(input.whatsapp),

@@ -1,49 +1,35 @@
-import { useEffect, useState } from "react";
-import type { ChangeEvent, FormEvent } from "react";
+import React, { useEffect, useState } from "react";
 import {
   DEFAULT_USER_AVATAR,
   formatCpf,
   formatPhone,
+  normalizeCpf,
+  normalizePhone,
 } from "../services/database";
-import type { UserAccount } from "../types/shop";
+import type {
+  UserAccount,
+  UserProfileUpdateInput,
+  UserRegistrationInput,
+} from "../types/shop";
 
-type ModalMode = "login" | "register" | "profile";
-
-interface AccountModalProps {
+type AccountModalProps = {
   isOpen: boolean;
-  initialMode: ModalMode;
+  initialMode: "login" | "register" | "profile";
   currentUser: UserAccount | null;
   onClose: () => void;
   onLogin: (
     identifier: string,
     password: string
-  ) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
-  onRegister: (data: {
-    fullName: string;
-    birthDate: string;
-    cpf: string;
-    whatsapp: string;
-    password: string;
-    street: string;
-    number: string;
-    neighborhood: string;
-    cityState: string;
-    avatarUrl: string;
-  }) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
-  onUpdateProfile: (data: {
-    fullName: string;
-    birthDate: string;
-    whatsapp: string;
-    password: string;
-    street: string;
-    number: string;
-    neighborhood: string;
-    cityState: string;
-    avatarUrl: string;
-  }) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
-}
+  ) => Promise<{ ok: boolean; message?: string }>;
+  onRegister: (
+    data: UserRegistrationInput
+  ) => Promise<{ ok: boolean; message?: string }>;
+  onUpdateProfile: (
+    data: UserProfileUpdateInput
+  ) => Promise<{ ok: boolean; message?: string }>;
+};
 
-export function AccountModal({
+export const AccountModal: React.FC<AccountModalProps> = ({
   isOpen,
   initialMode,
   currentUser,
@@ -51,11 +37,13 @@ export function AccountModal({
   onLogin,
   onRegister,
   onUpdateProfile,
-}: AccountModalProps) {
-  const [mode, setMode] = useState<ModalMode>(initialMode);
+}) => {
+  const [mode, setMode] = useState<"login" | "register" | "profile">("login");
+
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
 
+  const [loginUsername, setLoginUsername] = useState("");
   const [fullName, setFullName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [cpf, setCpf] = useState("");
@@ -66,30 +54,34 @@ export function AccountModal({
   const [neighborhood, setNeighborhood] = useState("");
   const [cityState, setCityState] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(DEFAULT_USER_AVATAR);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     text: string;
   } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
-    setIsSubmitting(false);
-    setMode(initialMode);
+    setSubmitting(false);
 
     if (initialMode === "profile" && currentUser) {
-      setFullName(currentUser.fullName);
-      setBirthDate(currentUser.birthDate);
-      setCpf(formatCpf(currentUser.cpf));
+      setMode("profile");
+      setLoginUsername(currentUser.login || "");
+      setFullName(currentUser.fullName || "");
+      setBirthDate(currentUser.birthDate || "");
+      setCpf(formatCpf(currentUser.cpf || ""));
       setWhatsapp(formatPhone(currentUser.whatsapp || ""));
       setPassword(currentUser.password || "");
-      setStreet(currentUser.street);
-      setNumber(currentUser.number);
-      setNeighborhood(currentUser.neighborhood);
-      setCityState(currentUser.cityState);
+      setStreet(currentUser.street || "");
+      setNumber(currentUser.number || "");
+      setNeighborhood(currentUser.neighborhood || "");
+      setCityState(currentUser.cityState || "");
       setAvatarUrl(currentUser.avatarUrl || DEFAULT_USER_AVATAR);
     } else if (initialMode === "register") {
+      setMode("register");
+      setLoginUsername("");
       setFullName("");
       setBirthDate("");
       setCpf("");
@@ -101,67 +93,81 @@ export function AccountModal({
       setCityState("");
       setAvatarUrl(DEFAULT_USER_AVATAR);
     } else {
+      setMode("login");
       setLoginIdentifier("");
       setLoginPassword("");
     }
   }, [isOpen, initialMode, currentUser]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
-  const handlePhotoUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleAvatarFileChange = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
     if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setFeedback({
+        type: "error",
+        text: "Selecione um arquivo de imagem válido.",
+      });
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setFeedback({
+        type: "error",
+        text: "A foto de perfil deve ter no máximo 2 MB.",
+      });
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
         setAvatarUrl(reader.result);
+        setFeedback(null);
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleLoginSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
+  const handleLoginSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setFeedback(null);
+    setSubmitting(true);
     try {
       const res = await onLogin(loginIdentifier, loginPassword);
       if (!res.ok) {
-        setFeedback({ type: "error", text: res.message || "Falha ao entrar." });
+        setFeedback({
+          type: "error",
+          text: res.message || "Não foi possível entrar.",
+        });
         return;
       }
       onClose();
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
-  const handleSaveSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
+  const handleRegisterSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setFeedback(null);
+    setSubmitting(true);
     try {
-      if (mode === "profile" && currentUser) {
-        const res = await onUpdateProfile({
-          fullName,
-          birthDate,
-          whatsapp,
-          password,
-          street,
-          number,
-          neighborhood,
-          cityState,
-          avatarUrl,
-        });
-        if (!res.ok) {
-          setFeedback({ type: "error", text: res.message || "Erro ao salvar." });
-          return;
-        }
-        onClose();
-        return;
-      }
-
       const res = await onRegister({
+        login: loginUsername,
         fullName,
         birthDate,
         cpf,
@@ -176,115 +182,206 @@ export function AccountModal({
       if (!res.ok) {
         setFeedback({
           type: "error",
-          text: res.message || "Erro ao cadastrar.",
+          text: res.message || "Não foi possível concluir o cadastro.",
         });
         return;
       }
       onClose();
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
-  const isEditingProfile = mode === "profile" && Boolean(currentUser);
+  const handleProfileSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setFeedback(null);
+    setSubmitting(true);
+    try {
+      const res = await onUpdateProfile({
+        login: loginUsername,
+        fullName,
+        birthDate,
+        whatsapp,
+        password,
+        street,
+        number,
+        neighborhood,
+        cityState,
+        avatarUrl,
+      });
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: res.message || "Não foi possível salvar as alterações.",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text: "Dados da conta atualizados com sucesso!",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div
       className="shop-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isEditingProfile ? "Minha conta" : "Entrar na conta"}
+      aria-label="Conta do usuário"
       onClick={onClose}
     >
       <div className="shop-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="shop-modal-header">
           <h2>
-            {isEditingProfile
-              ? "Minha Conta — Dados Pessoais"
+            {mode === "profile"
+              ? "Minha conta"
               : mode === "register"
-                ? "Criar Cadastro"
-                : "Entrar"}
+              ? "Criar conta"
+              : "Entrar na conta"}
           </h2>
           <button
             type="button"
             className="shop-modal-close"
             onClick={onClose}
-            aria-label="Fechar janela"
+            aria-label="Fechar modal de conta"
           >
             ✕
           </button>
         </div>
 
+        {!currentUser && (
+          <div className="account-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              className={`account-tab-btn ${mode === "login" ? "active" : ""}`}
+              onClick={() => {
+                setMode("login");
+                setFeedback(null);
+              }}
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              className={`account-tab-btn ${
+                mode === "register" ? "active" : ""
+              }`}
+              onClick={() => {
+                setMode("register");
+                setFeedback(null);
+              }}
+            >
+              Registrar
+            </button>
+          </div>
+        )}
+
         {feedback && (
-          <div className={`form-feedback form-feedback-${feedback.type}`}>
+          <div
+            className={`form-feedback ${
+              feedback.type === "error"
+                ? "form-feedback-error"
+                : "form-feedback-success"
+            }`}
+            role="alert"
+          >
             {feedback.text}
           </div>
         )}
 
-        {mode === "login" && !isEditingProfile ? (
+        {mode === "login" && !currentUser && (
           <form onSubmit={handleLoginSubmit} className="account-form">
             <label className="form-field">
-              <span>CPF ou Login *</span>
+              <span>CPF ou Login</span>
               <input
                 type="text"
-                placeholder="Digite seu CPF ou login"
+                placeholder="Digite seu login ou CPF"
                 value={loginIdentifier}
                 onChange={(e) => setLoginIdentifier(e.target.value)}
                 required
               />
             </label>
+
             <label className="form-field">
-              <span>Senha *</span>
+              <span>Senha</span>
               <input
                 type="password"
-                placeholder="Sua senha"
+                placeholder="Digite sua senha"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 required
               />
             </label>
+
             <button
               type="submit"
               className="primary-submit-btn"
-              disabled={isSubmitting}
+              disabled={submitting}
             >
-              {isSubmitting ? "Entrando..." : "Entrar"}
+              {submitting ? "Entrando..." : "Entrar"}
             </button>
 
             <button
               type="button"
               className="switch-to-register-btn"
               onClick={() => {
-                setFeedback(null);
                 setMode("register");
+                setFeedback(null);
               }}
             >
               Não é registrado ainda? Registrar
             </button>
           </form>
-        ) : (
-          <form onSubmit={handleSaveSubmit} className="account-form">
+        )}
+
+        {(mode === "register" || (mode === "profile" && currentUser)) && (
+          <form
+            onSubmit={
+              mode === "profile" ? handleProfileSubmit : handleRegisterSubmit
+            }
+            className="account-form"
+          >
             <div className="avatar-upload-row">
               <img
                 src={avatarUrl || DEFAULT_USER_AVATAR}
-                alt="Foto do usuário"
+                alt="Prévia da foto de perfil"
                 className="modal-avatar-preview"
               />
               <label className="upload-photo-label">
-                Escolher foto de perfil
+                <span>Escolher foto</span>
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={handlePhotoUpload}
+                  onChange={handleAvatarFileChange}
                   hidden
                 />
               </label>
             </div>
 
             <label className="form-field">
+              <span>Login *</span>
+              <input
+                type="text"
+                placeholder="Escolha um login (ex.: maria_silva)"
+                value={loginUsername}
+                onChange={(e) => setLoginUsername(e.target.value)}
+                minLength={3}
+                required
+              />
+            </label>
+
+            <label className="form-field">
               <span>Nome completo *</span>
               <input
                 type="text"
+                placeholder="Seu nome completo"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
@@ -303,28 +400,28 @@ export function AccountModal({
               </label>
 
               <label className="form-field">
-                <span>
-                  CPF {isEditingProfile ? "(bloqueado após cadastro)" : "*"}
-                </span>
+                <span>CPF *</span>
                 <input
                   type="text"
+                  inputMode="numeric"
                   placeholder="000.000.000-00"
                   value={cpf}
-                  onChange={(e) => setCpf(e.target.value)}
-                  disabled={isEditingProfile}
-                  required={!isEditingProfile}
+                  onChange={(e) => setCpf(formatCpf(e.target.value))}
+                  disabled={mode === "profile"}
+                  required
                 />
               </label>
             </div>
 
             <div className="form-row-2">
               <label className="form-field">
-                <span>WhatsApp com DDD *</span>
+                <span>WhatsApp *</span>
                 <input
                   type="tel"
+                  inputMode="tel"
                   placeholder="(34) 99999-9999"
                   value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
+                  onChange={(e) => setWhatsapp(formatPhone(e.target.value))}
                   required
                 />
               </label>
@@ -336,18 +433,20 @@ export function AccountModal({
                   placeholder="Mínimo 4 caracteres"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  minLength={4}
                   required
                 />
               </label>
             </div>
 
-            <div className="address-section-title">Endereço completo *</div>
+            <p className="address-section-title">Endereço de entrega</p>
 
             <div className="form-row-street">
               <label className="form-field">
                 <span>Rua *</span>
                 <input
                   type="text"
+                  placeholder="Nome da rua ou avenida"
                   value={street}
                   onChange={(e) => setStreet(e.target.value)}
                   required
@@ -358,6 +457,7 @@ export function AccountModal({
                 <span>Número *</span>
                 <input
                   type="text"
+                  placeholder="Nº"
                   value={number}
                   onChange={(e) => setNumber(e.target.value)}
                   required
@@ -370,6 +470,7 @@ export function AccountModal({
                 <span>Bairro *</span>
                 <input
                   type="text"
+                  placeholder="Seu bairro"
                   value={neighborhood}
                   onChange={(e) => setNeighborhood(e.target.value)}
                   required
@@ -380,7 +481,7 @@ export function AccountModal({
                 <span>Cidade / Estado *</span>
                 <input
                   type="text"
-                  placeholder="Ex: Uberaba / MG"
+                  placeholder="Ex.: Uberaba - MG"
                   value={cityState}
                   onChange={(e) => setCityState(e.target.value)}
                   required
@@ -391,30 +492,17 @@ export function AccountModal({
             <button
               type="submit"
               className="primary-submit-btn"
-              disabled={isSubmitting}
+              disabled={submitting}
             >
-              {isSubmitting
+              {submitting
                 ? "Salvando..."
-                : isEditingProfile
-                  ? "Salvar alterações"
-                  : "Concluir cadastro"}
+                : mode === "profile"
+                ? "Salvar alterações"
+                : "Concluir cadastro"}
             </button>
-
-            {!isEditingProfile && (
-              <button
-                type="button"
-                className="switch-to-register-btn"
-                onClick={() => {
-                  setFeedback(null);
-                  setMode("login");
-                }}
-              >
-                Já possui conta? Entrar
-              </button>
-            )}
           </form>
         )}
       </div>
     </div>
   );
-}
+};

@@ -130,6 +130,84 @@ body,
   transform: translateY(-1px);
 }
 
+/* Menu hambúrguer no topo */
+.hamburger-menu-wrapper {
+  position: relative;
+}
+
+.hamburger-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  background-color: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.hamburger-btn:hover {
+  background-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+.hamburger-line {
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background-color: #ffffff;
+  display: block;
+}
+
+.hamburger-dropdown {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hamburger-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.hamburger-item:hover {
+  background-color: var(--bg-subtle);
+  color: var(--brand-indigo);
+}
+
+.hamburger-item.active {
+  background: linear-gradient(110deg,
+      rgba(91, 76, 245, 0.14) 0%,
+      rgba(46, 196, 182, 0.16) 100%);
+  color: var(--brand-indigo);
+  font-weight: 700;
+}
+
 .user-menu-wrapper {
   position: relative;
 }
@@ -501,7 +579,213 @@ body,
   color: #be123c;
 }
 
-/* Lateral direita fixa com ícone redondo e apresentação */
+/* --- Página Dia-a-dia no Atelier (feed centralizado) --- */
+.atelier-feed-wrapper {
+  width: 100%;
+  max-width: 740px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.atelier-feed-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
+.atelier-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: #eef0ff;
+  color: var(--brand-indigo);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.atelier-page-title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.atelier-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.atelier-post-card {
+  width: 100%;
+  background: linear-gradient(180deg, #ffffff 0%, #fcfcff 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.atelier-post-card:hover {
+  box-shadow: var(--shadow-hover);
+  border-color: #d7daf9;
+}
+
+.atelier-post-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.atelier-post-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(110deg,
+      rgba(91, 76, 245, 0.1) 0%,
+      rgba(46, 196, 182, 0.14) 100%);
+  color: var(--brand-indigo);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.atelier-post-date {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.atelier-post-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.atelier-post-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+}
+
+.atelier-post-description {
+  font-size: 0.9rem;
+  line-height: 1.58;
+  color: var(--text-secondary);
+}
+
+.atelier-media-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.atelier-media-grid.single-media {
+  grid-template-columns: 1fr;
+}
+
+.atelier-media-grid.multi-media {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.atelier-media-slot {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: var(--bg-subtle);
+  cursor: pointer;
+}
+
+.atelier-media-grid.single-media .atelier-media-slot {
+  aspect-ratio: 16 / 10;
+  max-height: 440px;
+}
+
+.atelier-media-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.atelier-media-slot:hover .atelier-media-thumb {
+  transform: scale(1.03);
+}
+
+.atelier-media-expand {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background-color: rgba(20, 22, 31, 0.68);
+  color: #ffffff;
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.atelier-post-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  padding-bottom: 2px;
+}
+
+.atelier-post-meta strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.atelier-post-footer {
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.atelier-social-inline {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.atelier-guest-badge {
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--brand-indigo);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.atelier-guest-badge:hover {
+  color: var(--brand-violet);
+}
+
+/* Lateral direita fixa com ícone redondo, apresentação e frete */
 .sidebar-panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -513,6 +797,7 @@ body,
 }
 
 .artist-profile {
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -540,6 +825,56 @@ body,
   font-size: 0.82rem;
   line-height: 1.55;
   color: var(--text-secondary);
+}
+
+.artist-shipping-card {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  text-align: left;
+  background: linear-gradient(135deg,
+      rgba(91, 76, 245, 0.09) 0%,
+      rgba(46, 196, 182, 0.14) 100%);
+  border: 1px solid rgba(91, 76, 245, 0.22);
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.08);
+}
+
+.artist-shipping-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #5b4cf5 0%, #2ec4b6 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(79, 70, 229, 0.22);
+}
+
+.artist-shipping-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.artist-shipping-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--brand-indigo);
+}
+
+.artist-shipping-text strong {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
 /* Faixa inferior fixa */
@@ -748,18 +1083,6 @@ body,
 .art-comment-form textarea:focus {
   outline: none;
   border-color: var(--brand-violet);
-}
-
-.art-comment-login-prompt {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
-  font-size: 0.82rem;
-  color: var(--text-secondary);
 }
 
 .shop-modal-header {
@@ -1586,7 +1909,8 @@ body,
     gap: 8px;
   }
 
-  .header-cart-btn {
+  .header-cart-btn,
+  .hamburger-btn {
     width: 38px;
     height: 38px;
   }
@@ -1614,6 +1938,7 @@ body,
   }
 
   .artist-profile {
+    height: auto;
     flex-direction: row;
     text-align: left;
     gap: 10px;
@@ -1630,7 +1955,8 @@ body,
     font-size: 0.85rem;
   }
 
-  .artist-bio {
+  .artist-bio,
+  .artist-shipping-card {
     display: none;
   }
 
@@ -1643,6 +1969,23 @@ body,
     max-width: 100%;
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;
+  }
+
+  .atelier-feed-wrapper {
+    max-width: 100%;
+  }
+
+  .atelier-page-title {
+    font-size: 1.15rem;
+  }
+
+  .atelier-post-card {
+    padding: 15px;
+    border-radius: 14px;
+  }
+
+  .atelier-media-grid.multi-media {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .art-details {

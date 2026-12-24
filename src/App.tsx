@@ -3,9 +3,11 @@ import "./App.css";
 import { AccountModal } from "./components/AccountModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
 import { ArtCommentsModal } from "./components/ArtCommentsModal";
+import { AtelierFeed } from "./components/AtelierFeed";
 import { CartDrawerModal } from "./components/CartDrawerModal";
 import { OrdersModal } from "./components/OrdersModal";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
+import type { AtelierPost } from "./types/atelier";
 import type {
   ArtComment,
   ArtEngagementState,
@@ -15,6 +17,8 @@ import type {
   OrderRecord,
   ShippingOption,
   UserAccount,
+  UserProfileUpdateInput,
+  UserRegistrationInput,
 } from "./types/shop";
 
 const assetUrl = (path: string) =>
@@ -34,7 +38,7 @@ const initialArtItems: ArtItem[] = [
     category: "desenhos",
     measures: "(A3) 29,7 cm x 42 cm",
     description:
-      "Representação da ascensão energética e do despertar da força interior em seu grau máximo. Os traços intensos evocam o fluxo do ki dourado, simbolizando superação, foco e a coragem de ultrapassar limites.",
+      "Representação da ascensão energética e do despertar da força interior do personagem Goku em sua forma de Super Saiyajin 3. Cada traço e detalhe da obra simboliza a determinação, coragem e superação de limites, uma obra única para quem gosta do tema!",
     price: "R$ 780,00",
     priceValue: 780,
     status: "disponivel",
@@ -51,7 +55,7 @@ const initialArtItems: ArtItem[] = [
     category: "mandalas",
     measures: "80x80cm x 3mm",
     description:
-      "Portal circular de fé, acolhimento e proteção espiritual pintado ponto a ponto com intenção sagrada. Cada círculo irradia serenidade, bênçãos e harmonia, transformando o ambiente em um refúgio de luz e devoção.",
+      "Portal circular de fé, acolhimento e proteção espiritual pintado ponto a ponto com intenção sagrada. Nossa Senhora de Aparecida é o espelho da ternura de Deus que caminha e abraça cada filho e transforma a nossa realidade social. Ela é a mais bela inspiração para o nosso compromisso com a justiça e com a fraternidade.",
     price: "R$ 900,00",
     priceValue: 900,
     status: "disponivel",
@@ -67,7 +71,7 @@ const initialArtItems: ArtItem[] = [
     category: "mandalas",
     measures: "60x60cm x 3mm",
     description:
-      "Sintonizada com as águas sagradas do mar, esta mandala evoca limpeza emocional, cura profunda e proteção materna. Seus tons e formas conduzem a energia da calmaria, renovando os sentimentos e equilibrando o lar.",
+      "Sintonizada com as águas sagradas do mar, esta mandala evoca limpeza emocional, cura profunda e proteção materna. Seus tons e formas conduzem a energia da calmaria, renovando os sentimentos e equilibrando o lar. Iemanjá rege a maternidade, a família, a proteção dos lares e o equilíbrio emocional. É a senhora que cuida, que zela, que defende os seus como uma mãe defende a cria.",
     price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
@@ -83,7 +87,7 @@ const initialArtItems: ArtItem[] = [
     category: "mandalas",
     measures: "60x60cm x 3mm",
     description:
-      "Canalização das águas doces que trazem prosperidade, amor-próprio e doçura para o caminho. Seu brilho simbólico desperta a abundância, a beleza interior e a delicadeza das energias que nutrem a alma.",
+      "Canalização das águas doces que trazem prosperidade, amor-próprio e doçura para o caminho. Seu brilho simbólico desperta a abundância, a beleza interior e a delicadeza das energias que nutrem a alma. Oxum, a senhora das cachoeiras, da maternidade e da doçura, é a mãe que protege, que acalenta e que ensina com amor.",
     price: "R$ 600,00",
     priceValue: 600,
     status: "vendida",
@@ -99,7 +103,7 @@ const initialArtItems: ArtItem[] = [
     category: "mandalas",
     measures: "60x60cm x 3mm",
     description:
-      "Obra inspirada no sagrado feminino, na sabedoria ancestral e no poder da transformação interior. Irradia coragem, compaixão e verdade espiritual, acolhendo quem busca conexão profunda com a própria essência.",
+      "Obra inspirada no sagrado feminino, na sabedoria ancestral e no poder da transformação interior. Irradia coragem, compaixão e verdade espiritual, acolhendo quem busca conexão profunda com a própria essência. Maria Madalena é símbolo de fé inabalável, arrependimento e missão, mostrando que a graça de Deus pode transformar completamente a vida, independentemente do passado",
     price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
@@ -131,7 +135,7 @@ const initialArtItems: ArtItem[] = [
     category: "mobiles",
     measures: "80cm de altura - 10x10cm cada peça",
     description:
-      "Um elo sutil entre o céu e a terra que movimenta as forças da natureza e a energia dos Orixás no ar. Cada face honra o equilíbrio elemental, purificando o ambiente com leveza, movimento e ancestralidade.",
+      "Um elo sutil entre o céu e a terra que movimenta as forças da natureza e a energia dos Orixás. Cada face honra o equilíbrio elemental, purificando o ambiente com leveza, movimento e ancestralidade.",
     price: "R$ 480,00",
     priceValue: 480,
     status: "disponivel",
@@ -145,7 +149,7 @@ const initialArtItems: ArtItem[] = [
   },
   {
     id: 7,
-    title: "Mobile - Fraternidade Branca & os 7 Chackras",
+    title: "Mobile - Fraternidade Branca & os 7 Chakras",
     category: "mobiles",
     measures: "110cm de altura - 9x9cm cada peça",
     description:
@@ -240,6 +244,37 @@ const initialArtItems: ArtItem[] = [
   },
 ];
 
+const initialAtelierPosts: AtelierPost[] = [
+  {
+    id: "post-desenho-detalhes",
+    title: "Novo desenho do nosso amado Chico Xavier",
+    description:
+      "Comecei esta nova obra, do nosso amado Chico Xavier, e estou muito animado com o processo. Cada traço é feito com muito carinho e dedicação, buscando capturar a essência do espírito de Chico Xavier. Em breve mais detalhes e imagens do progresso desta obra incrível. Fiquem ligados para acompanhar cada etapa deste trabalho especial.",
+    publishedAt: "24/12/2026",
+    author: "Giovanni Vittorazze",
+    media: [
+      {
+        id: "m-1",
+        type: "image",
+        src: assetUrl("/artes/chico_1.JPEG"),
+        alt: "Processo de pintura em mandala no atelier",
+      },
+      {
+        id: "m-2",
+        type: "image",
+        src: assetUrl("/artes/chico_2.JPEG"),
+        alt: "Detalhe de cores e harmonia no atelier",
+      },
+      {
+        id: "m-3",
+        type: "image",
+        src: assetUrl("/artes/chico_3.JPEG"),
+        alt: "Trabalho em andamento no atelier",
+      },
+    ],
+  },
+];
+
 function CartIconSvg() {
   return (
     <svg
@@ -261,6 +296,10 @@ function CartIconSvg() {
 }
 
 export function App() {
+  const [activePage, setActivePage] = useState<"gallery" | "atelier">("gallery");
+  const [hamburgerOpen, setHamburgerOpen] = useState(false);
+  const hamburgerRef = useRef<HTMLDivElement | null>(null);
+
   const [arts, setArts] = useState<ArtItem[]>(initialArtItems);
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>("todas");
@@ -404,6 +443,33 @@ export function App() {
     };
   }, [userMenuOpen]);
 
+  useEffect(() => {
+    if (!hamburgerOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        hamburgerRef.current &&
+        !hamburgerRef.current.contains(event.target as Node)
+      ) {
+        setHamburgerOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setHamburgerOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [hamburgerOpen]);
+
   const handleAddToCart = async (art: ArtItem) => {
     if (!currentUser) {
       setAccountModalMode("login");
@@ -543,18 +609,7 @@ export function App() {
     return { ok: true };
   };
 
-  const handleRegister = async (data: {
-    fullName: string;
-    birthDate: string;
-    cpf: string;
-    whatsapp: string;
-    password: string;
-    street: string;
-    number: string;
-    neighborhood: string;
-    cityState: string;
-    avatarUrl: string;
-  }) => {
+  const handleRegister = async (data: UserRegistrationInput) => {
     const res = await db.registerUser(data);
     if (res.ok && res.user) {
       setIsAdmin(false);
@@ -571,17 +626,7 @@ export function App() {
     return { ok: res.ok, message: res.message };
   };
 
-  const handleUpdateProfile = async (data: {
-    fullName: string;
-    birthDate: string;
-    whatsapp: string;
-    password: string;
-    street: string;
-    number: string;
-    neighborhood: string;
-    cityState: string;
-    avatarUrl: string;
-  }) => {
+  const handleUpdateProfile = async (data: UserProfileUpdateInput) => {
     if (!currentUser) return { ok: false, message: "Usuário não logado." };
     const res = await db.updateProfile(currentUser.id, data);
     if (res.ok && res.user) {
@@ -630,10 +675,25 @@ export function App() {
   const currentMedia = selectedArt ? selectedArt.media[mediaIndex] : null;
   const hasMultipleMedia = selectedArt ? selectedArt.media.length > 1 : false;
 
+  const atelierUser = currentUser
+    ? {
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+      }
+    : null;
+
   return (
     <div className="app-viewport">
       <header className="top-header">
-        <a href="#inicio" className="brand-name">
+        <a
+          href="#inicio"
+          className="brand-name"
+          onClick={(e) => {
+            e.preventDefault();
+            setActivePage("gallery");
+          }}
+        >
           Giovanni Vittorazze
         </a>
 
@@ -734,135 +794,206 @@ export function App() {
               )}
             </>
           )}
+
+          <div className="hamburger-menu-wrapper" ref={hamburgerRef}>
+            <button
+              type="button"
+              className="hamburger-btn"
+              aria-label="Abrir menu de navegação"
+              aria-expanded={hamburgerOpen}
+              onClick={() => setHamburgerOpen((prev) => !prev)}
+            >
+              <span className="hamburger-line" />
+              <span className="hamburger-line" />
+              <span className="hamburger-line" />
+            </button>
+
+            {hamburgerOpen && (
+              <div className="hamburger-dropdown" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
+                  onClick={() => {
+                    setActivePage("gallery");
+                    setHamburgerOpen(false);
+                  }}
+                >
+                  Galeria
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
+                  onClick={() => {
+                    setActivePage("atelier");
+                    setHamburgerOpen(false);
+                  }}
+                >
+                  Dia-a-dia no Atelier
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       <div className="middle-layout">
-        <main className="arts-scroll-area" aria-label="Galeria de artes">
-          <div className="arts-container">
-            <div
-              className="category-bar"
-              role="tablist"
-              aria-label="Separar obras por categoria"
-            >
-              {categoryOptions.map((option) => {
-                const isActive = selectedCategory === option.key;
-                return (
-                  <button
-                    key={option.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`category-btn ${isActive ? "active" : ""}`}
-                    onClick={() => setSelectedCategory(option.key)}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
+        <main
+          className="arts-scroll-area"
+          aria-label={
+            activePage === "gallery"
+              ? "Galeria de artes"
+              : "Dia-a-dia no Atelier"
+          }
+        >
+          {activePage === "gallery" ? (
+            <div className="arts-container">
+              <div
+                className="category-bar"
+                role="tablist"
+                aria-label="Separar obras por categoria"
+              >
+                {categoryOptions.map((option) => {
+                  const isActive = selectedCategory === option.key;
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`category-btn ${isActive ? "active" : ""}`}
+                      onClick={() => setSelectedCategory(option.key)}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="arts-grid-3x3">
-              {visibleArts.map((art) => {
-                const isAvailable = art.status === "disponivel";
-                const isInCart = cartItems.some((item) => item.artId === art.id);
-                const isLiked = likedArtIds.includes(art.id);
-                const likesCount = likesCountByArt[art.id] ?? 0;
-                const commentsCount = (commentsByArt[art.id] ?? []).length;
+              <div className="arts-grid-3x3">
+                {visibleArts.map((art) => {
+                  const isAvailable = art.status === "disponivel";
+                  const isInCart = cartItems.some(
+                    (item) => item.artId === art.id
+                  );
+                  const isLiked = likedArtIds.includes(art.id);
+                  const likesCount = likesCountByArt[art.id] ?? 0;
+                  const commentsCount = (commentsByArt[art.id] ?? []).length;
 
-                return (
-                  <article key={art.id} className="art-card">
-                    <div className="art-image-box">
-                      <span
-                        className={`status-badge ${
-                          isAvailable ? "status-available" : "status-sold"
-                        }`}
-                      >
-                        {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
-                      </span>
-
-                      <button
-                        type="button"
-                        className="art-slot"
-                        onClick={() => openArt(art)}
-                        aria-label={`Abrir ${art.title}`}
-                      >
-                        <img src={art.cover} alt={art.title} loading="lazy" />
-                      </button>
-                    </div>
-
-                    <div className="art-details">
-                      <h3 className="art-title">{art.title}</h3>
-                      <p className="art-measures">
-                        <strong>Medidas:</strong> {art.measures}
-                      </p>
-                      <p className="art-description">{art.description}</p>
-
-                      {isAvailable && (
-                        <div className="art-price-row">
-                          <button
-                            type="button"
-                            className={`art-cart-btn ${isInCart ? "in-cart" : ""}`}
-                            onClick={() => handleAddToCart(art)}
-                            aria-label={`Adicionar ${art.title} ao carrinho`}
-                            title={
-                              isInCart
-                                ? "Adicionada ao carrinho"
-                                : "Adicionar ao carrinho"
-                            }
-                          >
-                            <CartIconSvg />
-                            <span>{isInCart ? "No carrinho" : "Carrinho"}</span>
-                          </button>
-                          <p className="art-price">{art.price}</p>
-                        </div>
-                      )}
-
-                      <div className="art-social-row">
-                        <button
-                          type="button"
-                          className={`art-like-btn ${isLiked ? "liked" : ""} ${
-                            !currentUser ? "guest-lock" : ""
+                  return (
+                    <article key={art.id} className="art-card">
+                      <div className="art-image-box">
+                        <span
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
                           }`}
-                          onClick={() => handleToggleLike(art.id)}
-                          aria-label={
-                            currentUser
-                              ? `Curtir ${art.title}`
-                              : `Entre para curtir ${art.title}`
-                          }
-                          title={
-                            currentUser
-                              ? isLiked
-                                ? "Remover curtida"
-                                : "Curtir obra"
-                              : "Faça login para curtir"
-                          }
                         >
-                          <span className="art-like-heart">
-                            {isLiked ? "♥" : "♡"}
-                          </span>
-                          <span>Curtir</span>
-                          <span className="art-social-count">{likesCount}</span>
-                        </button>
+                          {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
+                        </span>
 
                         <button
                           type="button"
-                          className="art-comment-btn"
-                          onClick={() => handleOpenComments(art)}
-                          aria-label={`Ver comentários de ${art.title}`}
+                          className="art-slot"
+                          onClick={() => openArt(art)}
+                          aria-label={`Abrir ${art.title}`}
                         >
-                          <span>Comentários</span>
-                          <span className="art-social-count">
-                            {commentsCount}
-                          </span>
+                          <img src={art.cover} alt={art.title} loading="lazy" />
                         </button>
                       </div>
-                    </div>
-                  </article>
-                );
-              })}
+
+                      <div className="art-details">
+                        <h3 className="art-title">{art.title}</h3>
+                        <p className="art-measures">
+                          <strong>Medidas:</strong> {art.measures}
+                        </p>
+                        <p className="art-description">{art.description}</p>
+
+                        {isAvailable && (
+                          <div className="art-price-row">
+                            <button
+                              type="button"
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
+                              onClick={() => handleAddToCart(art)}
+                              aria-label={`Adicionar ${art.title} ao carrinho`}
+                              title={
+                                isInCart
+                                  ? "Adicionada ao carrinho"
+                                  : "Adicionar ao carrinho"
+                              }
+                            >
+                              <CartIconSvg />
+                              <span>
+                                {isInCart ? "No carrinho" : "Carrinho"}
+                              </span>
+                            </button>
+                            <p className="art-price">{art.price}</p>
+                          </div>
+                        )}
+
+                        <div className="art-social-row">
+                          <button
+                            type="button"
+                            className={`art-like-btn ${
+                              isLiked ? "liked" : ""
+                            } ${!currentUser ? "guest-lock" : ""}`}
+                            onClick={() => handleToggleLike(art.id)}
+                            aria-label={
+                              currentUser
+                                ? `Curtir ${art.title}`
+                                : `Entre para curtir ${art.title}`
+                            }
+                            title={
+                              currentUser
+                                ? isLiked
+                                  ? "Remover curtida"
+                                  : "Curtir obra"
+                                : "Faça login para curtir"
+                            }
+                          >
+                            <span className="art-like-heart">
+                              {isLiked ? "♥" : "♡"}
+                            </span>
+                            <span>Curtir</span>
+                            <span className="art-social-count">
+                              {likesCount}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            className="art-comment-btn"
+                            onClick={() => handleOpenComments(art)}
+                            aria-label={`Ver comentários de ${art.title}`}
+                          >
+                            <span>Comentários</span>
+                            <span className="art-social-count">
+                              {commentsCount}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : (
+            <AtelierFeed
+              posts={initialAtelierPosts}
+              currentUser={atelierUser}
+              onRequireAuth={() => {
+                setAccountModalMode("login");
+                setAccountModalOpen(true);
+              }}
+            />
+          )}
         </main>
 
         <aside className="sidebar-panel" aria-label="Sobre o artista">
@@ -878,6 +1009,35 @@ export function App() {
               mandalas, desenhos e móbiles criados à mão para harmonizar
               ambientes e despertar boas energias.”
             </p>
+            <div
+              className="artist-shipping-card"
+              role="note"
+              aria-label="Informação de frete"
+            >
+              <span className="artist-shipping-icon" aria-hidden="true">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                  <path d="m3.3 7 8.7 5 8.7-5" />
+                  <path d="M12 22V12" />
+                </svg>
+              </span>
+              <div className="artist-shipping-text">
+                <span className="artist-shipping-label">Entrega local</span>
+                <strong>
+                  Frete para qualquer lugar de <u>Uberaba</u> <br />
+                  R$ 25,00
+                </strong>
+              </div>
+            </div>
           </div>
         </aside>
       </div>
@@ -1044,4 +1204,3 @@ export function App() {
 }
 
 export default App;
-  

@@ -1,9 +1,10 @@
-export type ArtCategory = "desenhos" | "mandalas" | "mobiles";
-export type CategoryFilter = "todas" | ArtCategory;
+export type CategoryFilter = "todas" | "desenhos" | "mandalas" | "mobiles";
+
 export type ArtStatus = "disponivel" | "vendida";
+
 export type ShippingOption = "uberaba" | "retirada";
 
-export interface ArtMediaItem {
+export interface ArtMedia {
   type: "image" | "video";
   src: string;
 }
@@ -11,18 +12,19 @@ export interface ArtMediaItem {
 export interface ArtItem {
   id: number;
   title: string;
-  category: ArtCategory;
+  category: Exclude<CategoryFilter, "todas">;
   measures: string;
   description: string;
   price: string;
   priceValue: number;
   status: ArtStatus;
   cover: string;
-  media: ArtMediaItem[];
+  media: ArtMedia[];
 }
 
 export interface UserAccount {
   id: string;
+  login: string;
   fullName: string;
   birthDate: string;
   cpf: string;
@@ -37,6 +39,7 @@ export interface UserAccount {
 }
 
 export interface UserRegistrationInput {
+  login: string;
   fullName: string;
   birthDate: string;
   cpf: string;
@@ -50,6 +53,7 @@ export interface UserRegistrationInput {
 }
 
 export interface UserProfileUpdateInput {
+  login: string;
   fullName: string;
   birthDate: string;
   whatsapp: string;
