@@ -14,6 +14,9 @@ import type {
   UserAccount,
 } from "./types/shop";
 
+const assetUrl = (path: string) =>
+  `${import.meta.env.BASE_URL}${path.replace(/^\/+/, "")}`;
+
 const categoryOptions: { key: CategoryFilter; label: string }[] = [
   { key: "todas", label: "Todos" },
   { key: "desenhos", label: "Desenhos" },
@@ -32,11 +35,11 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 780,00",
     priceValue: 780,
     status: "disponivel",
-    cover: "/artes/gokussj3.JPEG",
+    cover: assetUrl("/artes/gokussj3.JPEG"),
     media: [
-      { type: "image", src: "/artes/gokussj3.JPEG" },
-      { type: "image", src: "/artes/gokussj3_2.JPEG" },
-      { type: "video", src: "/artes/gokussj3_video.MP4" },
+      { type: "image", src: assetUrl("/artes/gokussj3.JPEG") },
+      { type: "image", src: assetUrl("/artes/gokussj3_2.JPEG") },
+      { type: "video", src: assetUrl("/artes/gokussj3_video.MP4") },
     ],
   },
   {
@@ -49,10 +52,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 900,00",
     priceValue: 900,
     status: "disponivel",
-    cover: "/artes/nsaparecida.JPEG",
+    cover: assetUrl("/artes/nsaparecida.JPEG"),
     media: [
-      { type: "image", src: "/artes/nsaparecida.JPEG" },
-      { type: "video", src: "/artes/nsaparecida_video.MP4" },
+      { type: "image", src: assetUrl("/artes/nsaparecida.JPEG") },
+      { type: "video", src: assetUrl("/artes/nsaparecida_video.MP4") },
     ],
   },
   {
@@ -65,10 +68,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
-    cover: "/artes/iemanja.JPEG",
+    cover: assetUrl("/artes/iemanja.JPEG"),
     media: [
-      { type: "image", src: "/artes/iemanja.JPEG" },
-      { type: "video", src: "/artes/iemanja_video.MP4" },
+      { type: "image", src: assetUrl("/artes/iemanja.JPEG") },
+      { type: "video", src: assetUrl("/artes/iemanja_video.MP4") },
     ],
   },
   {
@@ -81,10 +84,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 600,00",
     priceValue: 600,
     status: "vendida",
-    cover: "/artes/mamaeoxum.JPEG",
+    cover: assetUrl("/artes/mamaeoxum.JPEG"),
     media: [
-      { type: "image", src: "/artes/mamaeoxum.JPEG" },
-      { type: "video", src: "/artes/mamaeoxum_video.MP4" },
+      { type: "image", src: assetUrl("/artes/mamaeoxum.JPEG") },
+      { type: "video", src: assetUrl("/artes/mamaeoxum_video.MP4") },
     ],
   },
   {
@@ -97,10 +100,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
-    cover: "/artes/mariamadalena.JPEG",
+    cover: assetUrl("/artes/mariamadalena.JPEG"),
     media: [
-      { type: "image", src: "/artes/mariamadalena.JPEG" },
-      { type: "video", src: "/artes/mariamadalena_video.MP4" },
+      { type: "image", src: assetUrl("/artes/mariamadalena.JPEG") },
+      { type: "video", src: assetUrl("/artes/mariamadalena_video.MP4") },
     ],
   },
   {
@@ -113,10 +116,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 580,00",
     priceValue: 580,
     status: "disponivel",
-    cover: "/artes/exutrancaruas.JPEG",
+    cover: assetUrl("/artes/exutrancaruas.JPEG"),
     media: [
-      { type: "image", src: "/artes/exutrancaruas.JPEG" },
-      { type: "video", src: "/artes/exutrancaruas_video.MP4" },
+      { type: "image", src: assetUrl("/artes/exutrancaruas.JPEG") },
+      { type: "video", src: assetUrl("/artes/exutrancaruas_video.MP4") },
     ],
   },
   {
@@ -129,12 +132,12 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 480,00",
     priceValue: 480,
     status: "disponivel",
-    cover: "/artes/mobileorixas_frente.JPEG",
+    cover: assetUrl("/artes/mobileorixas_frente.JPEG"),
     media: [
-      { type: "image", src: "/artes/mobileorixas_frente.JPEG" },
-      { type: "image", src: "/artes/mobileorixas_verso.JPEG" },
-      { type: "video", src: "/artes/mobileorixas_frente_video.MP4" },
-      { type: "video", src: "/artes/mobileorixas_verso_video.MP4" },
+      { type: "image", src: assetUrl("/artes/mobileorixas_frente.JPEG") },
+      { type: "image", src: assetUrl("/artes/mobileorixas_verso.JPEG") },
+      { type: "video", src: assetUrl("/artes/mobileorixas_frente_video.MP4") },
+      { type: "video", src: assetUrl("/artes/mobileorixas_verso_video.MP4") },
     ],
   },
   {
@@ -147,12 +150,24 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 800,00",
     priceValue: 800,
     status: "vendida",
-    cover: "/artes/mobilefraternidadebranca_frente.JPEG",
+    cover: assetUrl("/artes/mobilefraternidadebranca_frente.JPEG"),
     media: [
-      { type: "image", src: "/artes/mobilefraternidadebranca_frente.JPEG" },
-      { type: "image", src: "/artes/mobilefraternidadebranca_verso.JPEG" },
-      { type: "video", src: "/artes/mobilefraternidadebranca_frente_video.MP4" },
-      { type: "video", src: "/artes/mobilefraternidadebranca_verso_video.MP4" },
+      {
+        type: "image",
+        src: assetUrl("/artes/mobilefraternidadebranca_frente.JPEG"),
+      },
+      {
+        type: "image",
+        src: assetUrl("/artes/mobilefraternidadebranca_verso.JPEG"),
+      },
+      {
+        type: "video",
+        src: assetUrl("/artes/mobilefraternidadebranca_frente_video.MP4"),
+      },
+      {
+        type: "video",
+        src: assetUrl("/artes/mobilefraternidadebranca_verso_video.MP4"),
+      },
     ],
   },
   {
@@ -165,11 +180,11 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 520,00",
     priceValue: 520,
     status: "disponivel",
-    cover: "/artes/cavalo.JPEG",
+    cover: assetUrl("/artes/cavalo.JPEG"),
     media: [
-      { type: "image", src: "/artes/cavalo.JPEG" },
-      { type: "image", src: "/artes/cavalo_emoldurado.JPEG" },
-      { type: "video", src: "/artes/cavalo_video.MP4" },
+      { type: "image", src: assetUrl("/artes/cavalo.JPEG") },
+      { type: "image", src: assetUrl("/artes/cavalo_emoldurado.JPEG") },
+      { type: "video", src: assetUrl("/artes/cavalo_video.MP4") },
     ],
   },
   {
@@ -182,10 +197,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 420,00",
     priceValue: 420,
     status: "disponivel",
-    cover: "/artes/canarinho.JPEG",
+    cover: assetUrl("/artes/canarinho.JPEG"),
     media: [
-      { type: "image", src: "/artes/canarinho.JPEG" },
-      { type: "video", src: "/artes/canarinho_video.MP4" },
+      { type: "image", src: assetUrl("/artes/canarinho.JPEG") },
+      { type: "video", src: assetUrl("/artes/canarinho_video.MP4") },
     ],
   },
   {
@@ -198,10 +213,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
-    cover: "/artes/aguia.JPEG",
+    cover: assetUrl("/artes/aguia.JPEG"),
     media: [
-      { type: "image", src: "/artes/aguia.JPEG" },
-      { type: "video", src: "/artes/aguia_video.MP4" },
+      { type: "image", src: assetUrl("/artes/aguia.JPEG") },
+      { type: "video", src: assetUrl("/artes/aguia_video.MP4") },
     ],
   },
   {
@@ -214,10 +229,10 @@ const initialArtItems: ArtItem[] = [
     price: "R$ 900,00",
     priceValue: 900,
     status: "vendida",
-    cover: "/artes/ganesha.JPEG",
+    cover: assetUrl("/artes/ganesha.JPEG"),
     media: [
-      { type: "image", src: "/artes/ganesha.JPEG" },
-      { type: "video", src: "/artes/ganesha_video.MP4" },
+      { type: "image", src: assetUrl("/artes/ganesha.JPEG") },
+      { type: "video", src: assetUrl("/artes/ganesha_video.MP4") },
     ],
   },
 ];
@@ -703,7 +718,7 @@ export function App() {
         <aside className="sidebar-panel" aria-label="Sobre o artista">
           <div className="artist-profile">
             <img
-              src="/giovanni_vittorazze.JPEG"
+              src={assetUrl("/giovanni_vittorazze.JPEG")}
               alt="Giovanni Vittorazze"
               className="artist-avatar"
             />
