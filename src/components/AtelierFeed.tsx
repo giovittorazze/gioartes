@@ -226,7 +226,12 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
     setCommentError(null);
 
     try {
+      const generatedId = `acmt_${Date.now()}_${Math.random()
+        .toString(36)
+        .slice(2, 8)}`;
+
       const { error } = await supabase.from("atelier_post_comments").insert({
+        id: generatedId,
         post_id: commentsPost.id,
         user_id: currentUser.id,
         author_name: currentUser.name,
@@ -298,9 +303,8 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
               </div>
 
               <div
-                className={`atelier-media-grid ${
-                  post.media.length === 1 ? "single-media" : "multi-media"
-                }`}
+                className={`atelier-media-grid ${post.media.length === 1 ? "single-media" : "multi-media"
+                  }`}
               >
                 {post.media.map((item, idx) => (
                   <button
@@ -347,9 +351,8 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
                 <div className="art-social-row atelier-social-inline">
                   <button
                     type="button"
-                    className={`art-like-btn ${isLiked ? "liked" : ""} ${
-                      !currentUser ? "guest-lock" : ""
-                    }`}
+                    className={`art-like-btn ${isLiked ? "liked" : ""} ${!currentUser ? "guest-lock" : ""
+                      }`}
                     onClick={() => handleLikeClick(post.id)}
                     aria-label={
                       currentUser
@@ -538,8 +541,8 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
                         <span>
                           {item.createdAt
                             ? new Date(item.createdAt).toLocaleDateString(
-                                "pt-BR"
-                              )
+                              "pt-BR"
+                            )
                             : ""}
                         </span>
                       </div>
