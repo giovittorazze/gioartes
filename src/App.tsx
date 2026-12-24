@@ -300,6 +300,8 @@ export function App() {
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
   const hamburgerRef = useRef<HTMLDivElement | null>(null);
 
+  const [artistInfoOpen, setArtistInfoOpen] = useState(false);
+
   const [arts, setArts] = useState<ArtItem[]>(initialArtItems);
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>("todas");
@@ -417,6 +419,19 @@ export function App() {
   }, [selectedArt]);
 
   useEffect(() => {
+    if (!artistInfoOpen) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setArtistInfoOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [artistInfoOpen]);
+
+  useEffect(() => {
     if (!userMenuOpen) return;
 
     const handleOutsideClick = (event: MouseEvent) => {
@@ -483,17 +498,17 @@ export function App() {
     const updatedCart = exists
       ? cartItems
       : [
-        ...cartItems,
-        {
-          artId: art.id,
-          title: art.title,
-          price: art.price,
-          priceValue: art.priceValue,
-          cover: art.cover,
-          measures: art.measures,
-          quantity: 1,
-        },
-      ];
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+          },
+        ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -677,10 +692,10 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-      id: currentUser.id,
-      name: currentUser.fullName,
-      avatarUrl: currentUser.avatarUrl,
-    }
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+      }
     : null;
 
   return (
@@ -813,8 +828,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -825,8 +841,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -887,8 +904,9 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
-                            }`}
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
+                          }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -914,8 +932,9 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
-                                }`}
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -936,8 +955,9 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${isLiked ? "liked" : ""
-                              } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${
+                              isLiked ? "liked" : ""
+                            } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
@@ -991,6 +1011,7 @@ export function App() {
           )}
         </main>
 
+        {/* Lateral fixa para telas acima de 768px */}
         <aside className="sidebar-panel" aria-label="Sobre o artista">
           <div className="artist-profile">
             <img
@@ -1080,6 +1101,106 @@ export function App() {
           </div>
         </div>
       </footer>
+
+      {/* Ícone flutuante apenas para celulares (<= 768px) */}
+      <button
+        type="button"
+        className="floating-artist-btn"
+        onClick={() => setArtistInfoOpen(true)}
+        aria-label="Abrir apresentação de Giovanni Vittorazze"
+        title="Sobre o artista"
+      >
+        <img
+          src={assetUrl("/giovanni_vittorazze.JPEG")}
+          alt="Giovanni Vittorazze"
+          className="floating-artist-avatar"
+        />
+      </button>
+
+      {/* Modal com as informações da apresentação */}
+      {artistInfoOpen && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sobre o artista"
+          onClick={() => setArtistInfoOpen(false)}
+        >
+          <div
+            className="shop-modal-card floating-artist-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shop-modal-header">
+              <h2>Sobre o artista</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setArtistInfoOpen(false)}
+                aria-label="Fechar apresentação"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="artist-profile">
+              <img
+                src={assetUrl("/giovanni_vittorazze.JPEG")}
+                alt="Giovanni Vittorazze"
+                className="artist-avatar"
+              />
+              <h2 className="artist-name">Giovanni Vittorazze</h2>
+              <p className="artist-bio">
+                “Transformo espiritualidade, cor e intenção em obras únicas —
+                mandalas, desenhos e móbiles criados à mão para harmonizar
+                ambientes e despertar boas energias.”
+              </p>
+
+              <div
+                className="artist-craft-note"
+                role="note"
+                aria-label="Acabamento das obras"
+              >
+                <p>
+                  Todas as obras, mandalas, desenhos e mobiles, são{" "}
+                  <strong>envernizadas</strong>, desenhos acompanham{" "}
+                  <strong>moldura (branca) com vidro</strong>, e as mandalas com{" "}
+                  <strong>triângulo para pendurar na parede</strong>.
+                </p>
+              </div>
+
+              <div
+                className="artist-shipping-card"
+                role="note"
+                aria-label="Informação de frete"
+              >
+                <span className="artist-shipping-icon" aria-hidden="true">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                    <path d="m3.3 7 8.7 5 8.7-5" />
+                    <path d="M12 22V12" />
+                  </svg>
+                </span>
+                <div className="artist-shipping-text">
+                  <span className="artist-shipping-label">Entrega local</span>
+                  <strong>
+                    Frete para qualquer lugar de <u>Uberaba</u> <br />
+                    R$ 25,00
+                  </strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <AccountModal
         isOpen={accountModalOpen}
