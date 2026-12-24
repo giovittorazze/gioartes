@@ -13,9 +13,11 @@ interface CartDrawerModalProps {
   items: CartItem[];
   currentUser: UserAccount | null;
   onClose: () => void;
-  onRemoveItem: (artId: number) => void;
-  onCheckout: (shippingOption: ShippingOption) => OrderRecord | null;
-  onDeleteOrder: (orderId: string) => void;
+  onRemoveItem: (artId: number) => void | Promise<void>;
+  onCheckout: (
+    shippingOption: ShippingOption
+  ) => Promise<OrderRecord | null> | OrderRecord | null;
+  onDeleteOrder: (orderId: string) => void | Promise<void>;
 }
 
 function formatCurrency(value: number): string {
@@ -40,6 +42,7 @@ export function CartDrawerModal({
   const [completedOrder, setCompletedOrder] = useState<OrderRecord | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copiedPix, setCopiedPix] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -48,6 +51,7 @@ export function CartDrawerModal({
       setCompletedOrder(null);
       setQrDataUrl("");
       setCopiedPix(false);
+      setIsGenerating(false);
     }
   }, [isOpen]);
 
@@ -90,11 +94,16 @@ export function CartDrawerModal({
     setStep("shipping");
   };
 
-  const handleGeneratePix = () => {
-    const order = onCheckout(shippingOption);
-    if (order) {
-      setCompletedOrder(order);
-      setStep("pix");
+  const handleGeneratePix = async () => {
+    setIsGenerating(true);
+    try {
+      const order = await onCheckout(shippingOption);
+      if (order) {
+        setCompletedOrder(order);
+        setStep("pix");
+      }
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -207,8 +216,8 @@ export function CartDrawerModal({
             <button
               type="button"
               className="order-delete-btn full-width-delete"
-              onClick={() => {
-                onDeleteOrder(completedOrder.id);
+              onClick={async () => {
+                await onDeleteOrder(completedOrder.id);
                 onClose();
               }}
             >
@@ -294,8 +303,9 @@ export function CartDrawerModal({
                   type="button"
                   className="checkout-btn"
                   onClick={handleGeneratePix}
+                  disabled={isGenerating}
                 >
-                  Gerar QR Code Pix
+                  {isGenerating ? "Gerando..." : "Gerar QR Code Pix"}
                 </button>
               </div>
             </div>

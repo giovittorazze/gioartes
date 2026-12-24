@@ -8,8 +8,8 @@ interface OrdersModalProps {
   currentUser: UserAccount | null;
   orders: OrderRecord[];
   onClose: () => void;
-  onConfirmPayment: (orderId: string) => void;
-  onDeleteOrder: (orderId: string) => void;
+  onConfirmPayment: (orderId: string) => void | Promise<void>;
+  onDeleteOrder: (orderId: string) => void | Promise<void>;
 }
 
 const WHATSAPP_NUMBER = "5534998641993";
@@ -134,8 +134,8 @@ export function OrdersModal({
     }
   };
 
-  const handleMarkPaid = (order: OrderRecord) => {
-    onConfirmPayment(order.id);
+  const handleMarkPaid = async (order: OrderRecord) => {
+    await onConfirmPayment(order.id);
     setPayingOrder(null);
     setPostPaymentOrder({
       ...order,
@@ -144,8 +144,8 @@ export function OrdersModal({
     });
   };
 
-  const handleDeleteOrderClick = (orderId: string) => {
-    onDeleteOrder(orderId);
+  const handleDeleteOrderClick = async (orderId: string) => {
+    await onDeleteOrder(orderId);
     if (payingOrder?.id === orderId) {
       setPayingOrder(null);
     }
@@ -221,9 +221,7 @@ export function OrdersModal({
               <div className="order-item-line">
                 <span>Modalidade:</span>
                 <strong>
-                  {isDeliveryOrder
-                    ? "Entrega (Uberaba)"
-                    : "Retirada da arte"}
+                  {isDeliveryOrder ? "Entrega (Uberaba)" : "Retirada da arte"}
                 </strong>
               </div>
             </div>
@@ -300,7 +298,8 @@ export function OrdersModal({
             <div className="transfer-section">
               <strong>4. Liquidação e Posse:</strong>
               <span>
-                Valor total pago: {formatCurrency(getOrderTotal(transferDocOrder))}
+                Valor total pago:{" "}
+                {formatCurrency(getOrderTotal(transferDocOrder))}
               </span>
               <span>
                 Data de emissão:{" "}
@@ -309,10 +308,9 @@ export function OrdersModal({
                 )}
               </span>
               <p className="transfer-declaration">
-                Declara-se para os devidos fins que a posse da(s) obra(s)
-                acima identificada(s) foi transferida ao adquirente após a
-                confirmação do pagamento, preservando os direitos autorais do
-                artista.
+                Declara-se para os devidos fins que a posse da(s) obra(s) acima
+                identificada(s) foi transferida ao adquirente após a confirmação
+                do pagamento, preservando os direitos autorais do artista.
               </p>
             </div>
 

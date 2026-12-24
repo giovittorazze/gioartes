@@ -17,7 +17,7 @@ interface AccountModalProps {
   onLogin: (
     identifier: string,
     password: string
-  ) => { ok: boolean; message?: string };
+  ) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
   onRegister: (data: {
     fullName: string;
     birthDate: string;
@@ -29,7 +29,7 @@ interface AccountModalProps {
     neighborhood: string;
     cityState: string;
     avatarUrl: string;
-  }) => { ok: boolean; message?: string };
+  }) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
   onUpdateProfile: (data: {
     fullName: string;
     birthDate: string;
@@ -40,7 +40,7 @@ interface AccountModalProps {
     neighborhood: string;
     cityState: string;
     avatarUrl: string;
-  }) => { ok: boolean; message?: string };
+  }) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
 }
 
 export function AccountModal({
@@ -66,6 +66,7 @@ export function AccountModal({
   const [neighborhood, setNeighborhood] = useState("");
   const [cityState, setCityState] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(DEFAULT_USER_AVATAR);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     text: string;
@@ -74,6 +75,7 @@ export function AccountModal({
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
+    setIsSubmitting(false);
     setMode(initialMode);
 
     if (initialMode === "profile" && currentUser) {
@@ -118,22 +120,51 @@ export function AccountModal({
     reader.readAsDataURL(file);
   };
 
-  const handleLoginSubmit = (e: FormEvent) => {
+  const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = onLogin(loginIdentifier, loginPassword);
-    if (!res.ok) {
-      setFeedback({ type: "error", text: res.message || "Falha ao entrar." });
-      return;
+    setIsSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await onLogin(loginIdentifier, loginPassword);
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.message || "Falha ao entrar." });
+        return;
+      }
+      onClose();
+    } finally {
+      setIsSubmitting(false);
     }
-    onClose();
   };
 
-  const handleSaveSubmit = (e: FormEvent) => {
+  const handleSaveSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (mode === "profile" && currentUser) {
-      const res = onUpdateProfile({
+    setIsSubmitting(true);
+    setFeedback(null);
+    try {
+      if (mode === "profile" && currentUser) {
+        const res = await onUpdateProfile({
+          fullName,
+          birthDate,
+          whatsapp,
+          password,
+          street,
+          number,
+          neighborhood,
+          cityState,
+          avatarUrl,
+        });
+        if (!res.ok) {
+          setFeedback({ type: "error", text: res.message || "Erro ao salvar." });
+          return;
+        }
+        onClose();
+        return;
+      }
+
+      const res = await onRegister({
         fullName,
         birthDate,
+        cpf,
         whatsapp,
         password,
         street,
@@ -143,30 +174,16 @@ export function AccountModal({
         avatarUrl,
       });
       if (!res.ok) {
-        setFeedback({ type: "error", text: res.message || "Erro ao salvar." });
+        setFeedback({
+          type: "error",
+          text: res.message || "Erro ao cadastrar.",
+        });
         return;
       }
       onClose();
-      return;
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const res = onRegister({
-      fullName,
-      birthDate,
-      cpf,
-      whatsapp,
-      password,
-      street,
-      number,
-      neighborhood,
-      cityState,
-      avatarUrl,
-    });
-    if (!res.ok) {
-      setFeedback({ type: "error", text: res.message || "Erro ao cadastrar." });
-      return;
-    }
-    onClose();
   };
 
   const isEditingProfile = mode === "profile" && Boolean(currentUser);
@@ -226,8 +243,12 @@ export function AccountModal({
                 required
               />
             </label>
-            <button type="submit" className="primary-submit-btn">
-              Entrar
+            <button
+              type="submit"
+              className="primary-submit-btn"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? "Entrando..." : "Entrar"}
             </button>
 
             <button
@@ -367,8 +388,16 @@ export function AccountModal({
               </label>
             </div>
 
-            <button type="submit" className="primary-submit-btn">
-              {isEditingProfile ? "Salvar alterações" : "Concluir cadastro"}
+            <button
+              type="submit"
+              className="primary-submit-btn"
+              disabled={isSubmitting}
+            >
+              {isSubmitting
+                ? "Salvando..."
+                : isEditingProfile
+                  ? "Salvar alterações"
+                  : "Concluir cadastro"}
             </button>
 
             {!isEditingProfile && (
