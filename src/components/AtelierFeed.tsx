@@ -105,33 +105,34 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
         .order("created_at", { ascending: true }),
     ]);
 
-    if (likesError && commentsError) return;
+    if (!likesError) {
+      const nextLikesCount: Record<string, number> = {};
+      const likedSet = new Set<string>();
 
-    const nextLikesCount: Record<string, number> = {};
-    const likedSet = new Set<string>();
-
-    for (const row of (likesData ?? []) as DbAtelierLikeRow[]) {
-      const pId = String(row.post_id);
-      nextLikesCount[pId] = (nextLikesCount[pId] ?? 0) + 1;
-      if (currentUser && row.user_id === currentUser.id) {
-        likedSet.add(pId);
+      for (const row of (likesData ?? []) as DbAtelierLikeRow[]) {
+        const pId = String(row.post_id);
+        nextLikesCount[pId] = (nextLikesCount[pId] ?? 0) + 1;
+        if (currentUser && row.user_id === currentUser.id) {
+          likedSet.add(pId);
+        }
       }
+
+      setLikesCountByPost(nextLikesCount);
+      setLikedPostIds(Array.from(likedSet));
     }
 
-    const nextCommentsByPost: Record<string, AtelierComment[]> = {};
-    for (const raw of (commentsData ?? []) as DbAtelierCommentRow[]) {
-      const mapped = mapAtelierCommentRow(raw);
-      if (!nextCommentsByPost[mapped.postId]) {
-        nextCommentsByPost[mapped.postId] = [];
+    if (!commentsError) {
+      const nextCommentsByPost: Record<string, AtelierComment[]> = {};
+      for (const raw of (commentsData ?? []) as DbAtelierCommentRow[]) {
+        const mapped = mapAtelierCommentRow(raw);
+        if (!nextCommentsByPost[mapped.postId]) {
+          nextCommentsByPost[mapped.postId] = [];
+        }
+        nextCommentsByPost[mapped.postId].push(mapped);
       }
-      nextCommentsByPost[mapped.postId].push(mapped);
-    }
 
-    applyEngagement({
-      likesCountByPost: nextLikesCount,
-      likedPostIds: Array.from(likedSet),
-      commentsByPost: nextCommentsByPost,
-    });
+      setCommentsByPost(nextCommentsByPost);
+    }
   }, [currentUser, posts]);
 
   useEffect(() => {
@@ -224,20 +225,15 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
     setCommentSubmitting(true);
     setCommentError(null);
 
-    const newRow: DbAtelierCommentRow = {
-      id: `acmt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      post_id: commentsPost.id,
-      user_id: currentUser.id,
-      author_name: currentUser.name,
-      author_avatar: currentUser.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
-      content: cleanText,
-      created_at: new Date().toISOString(),
-    };
-
     try {
-      const { error } = await supabase
-        .from("atelier_post_comments")
-        .insert(newRow);
+      const { error } = await supabase.from("atelier_post_comments").insert({
+        post_id: commentsPost.id,
+        user_id: currentUser.id,
+        author_name: currentUser.name,
+        author_avatar: currentUser.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
+        content: cleanText,
+        created_at: new Date().toISOString(),
+      });
 
       if (error) {
         setCommentError("Não foi possível salvar o comentário.");
