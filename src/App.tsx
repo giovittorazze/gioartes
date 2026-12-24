@@ -246,7 +246,7 @@ const initialArtItems: ArtItem[] = [
 
 const initialAtelierPosts: AtelierPost[] = [
   {
-    id: "post-desenho-detalhes",
+    id: "1",
     title: "Novo desenho do nosso amado Chico Xavier",
     description:
       "Comecei esta nova obra, do nosso amado Chico Xavier, e estou muito animado com o processo. Cada traço é feito com muito carinho e dedicação, buscando capturar a essência do espírito de Chico Xavier. Em breve mais detalhes e imagens do progresso desta obra incrível. Fiquem ligados para acompanhar cada etapa deste trabalho especial.",
