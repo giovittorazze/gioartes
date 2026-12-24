@@ -15,7 +15,7 @@ export const ARTIST_PIX_KEY = "09938218636";
 export const UBERABA_SHIPPING_FEE = 25;
 
 export const ADMIN_LOGIN = "admin";
-export const ADMIN_PASSWORD = "G10v4nn1";
+export const ADMIN_PASSWORD = "123";
 
 const SESSION_KEYS = {
   currentUserId: "gv_db_current_user_v1",
@@ -196,10 +196,14 @@ export const db = {
       supabase.from("users").select("*"),
     ]);
 
-    const users = (usersData ?? []).map((r) => mapUserRow(r as DbUserRow));
-    const userMap = new Map(users.map((u) => [u.id, u]));
+    const users: UserAccount[] = ((usersData ?? []) as DbUserRow[]).map(
+      (r: DbUserRow) => mapUserRow(r)
+    );
+    const userMap = new Map<string, UserAccount>(
+      users.map((u: UserAccount) => [u.id, u])
+    );
 
-    return ((ordersData ?? []) as DbOrderRow[]).map((row) => {
+    return ((ordersData ?? []) as DbOrderRow[]).map((row: DbOrderRow) => {
       const order = mapOrderRow(row);
       return {
         order,
