@@ -483,17 +483,17 @@ export function App() {
     const updatedCart = exists
       ? cartItems
       : [
-          ...cartItems,
-          {
-            artId: art.id,
-            title: art.title,
-            price: art.price,
-            priceValue: art.priceValue,
-            cover: art.cover,
-            measures: art.measures,
-            quantity: 1,
-          },
-        ];
+        ...cartItems,
+        {
+          artId: art.id,
+          title: art.title,
+          price: art.price,
+          priceValue: art.priceValue,
+          cover: art.cover,
+          measures: art.measures,
+          quantity: 1,
+        },
+      ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -677,10 +677,10 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-        id: currentUser.id,
-        name: currentUser.fullName,
-        avatarUrl: currentUser.avatarUrl,
-      }
+      id: currentUser.id,
+      name: currentUser.fullName,
+      avatarUrl: currentUser.avatarUrl,
+    }
     : null;
 
   return (
@@ -813,9 +813,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "gallery" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -826,9 +825,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "atelier" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -889,9 +887,8 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${
-                            isAvailable ? "status-available" : "status-sold"
-                          }`}
+                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
+                            }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -917,9 +914,8 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${
-                                isInCart ? "in-cart" : ""
-                              }`}
+                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
+                                }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -940,9 +936,8 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${
-                              isLiked ? "liked" : ""
-                            } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${isLiked ? "liked" : ""
+                              } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
@@ -1009,6 +1004,20 @@ export function App() {
               mandalas, desenhos e móbiles criados à mão para harmonizar
               ambientes e despertar boas energias.”
             </p>
+
+            <div
+              className="artist-craft-note"
+              role="note"
+              aria-label="Acabamento das obras"
+            >
+              <p>
+                Todas as obras, mandalas, desenhos e mobiles, são{" "}
+                <strong>envernizadas</strong>, desenhos acompanham{" "}
+                <strong>moldura (branca) com vidro</strong>, e as mandalas com{" "}
+                <strong>triângulo para pendurar na parede</strong>.
+              </p>
+            </div>
+
             <div
               className="artist-shipping-card"
               role="note"

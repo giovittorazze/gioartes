@@ -785,24 +785,24 @@ body,
   color: var(--brand-violet);
 }
 
-/* Lateral direita fixa com ícone redondo, apresentação e frete */
+/* Lateral direita fixa com ícone redondo, apresentação, nota das obras e frete */
 .sidebar-panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 16px;
   height: 100%;
   overflow-y: auto;
-  padding: 22px 16px;
+  padding: 20px 16px;
   box-shadow: var(--shadow-card);
 }
 
 .artist-profile {
-  height: 100%;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .artist-avatar {
@@ -827,8 +827,18 @@ body,
   color: var(--text-secondary);
 }
 
-.artist-shipping-card {
+.artist-craft-note {
   margin-top: auto;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.artist-shipping-card {
+  margin-top: 0;
   width: 100%;
   display: flex;
   align-items: center;
@@ -841,6 +851,17 @@ body,
       rgba(46, 196, 182, 0.14) 100%);
   border: 1px solid rgba(91, 76, 245, 0.22);
   box-shadow: 0 6px 16px rgba(79, 70, 229, 0.08);
+}
+
+.artist-craft-note p {
+  font-size: 0.76rem;
+  line-height: 1.48;
+  color: var(--text-muted);
+}
+
+.artist-craft-note strong {
+  color: var(--text-secondary);
+  font-weight: 600;
 }
 
 .artist-shipping-icon {
@@ -1938,7 +1959,7 @@ body,
   }
 
   .artist-profile {
-    height: auto;
+    min-height: auto;
     flex-direction: row;
     text-align: left;
     gap: 10px;
@@ -1956,6 +1977,7 @@ body,
   }
 
   .artist-bio,
+  .artist-craft-note,
   .artist-shipping-card {
     display: none;
   }
