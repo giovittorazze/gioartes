@@ -8,6 +8,7 @@ export type AtelierMediaItem = {
 export type AtelierPost = {
   id: string;
   title: string;
+  description?: string;
   publishedAt: string;
   author: string;
   media: AtelierMediaItem[];
