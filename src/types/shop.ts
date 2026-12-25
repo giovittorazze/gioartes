@@ -24,45 +24,53 @@ export interface ArtItem {
 
 export interface UserAccount {
   id: string;
-  login: string;
   fullName: string;
-  birthDate: string;
-  cpf: string;
-  whatsapp: string;
-  password: string;
-  street: string;
-  number: string;
-  neighborhood: string;
-  cityState: string;
-  avatarUrl: string;
-  createdAt: string;
+  email: string; // <-- adicione esta linha se estiver faltando
+  phone: string;
+  avatarUrl?: string;
+  address?: {
+    cep?: string;
+    street?: string;
+    number?: string;
+    complement?: string;
+    neighborhood?: string;
+    city?: string;
+    state?: string;
+  };
 }
 
+
 export interface UserRegistrationInput {
-  login: string;
   fullName: string;
-  birthDate: string;
-  cpf: string;
-  whatsapp: string;
+  email: string;
+  phone: string;
   password: string;
-  street: string;
-  number: string;
-  neighborhood: string;
-  cityState: string;
   avatarUrl?: string;
+  address: {
+    cep: string;
+    street: string;
+    number: string;
+    complement?: string;
+    neighborhood: string;
+    city: string;
+    state: string;
+  };
 }
 
 export interface UserProfileUpdateInput {
-  login: string;
-  fullName: string;
-  birthDate: string;
-  whatsapp: string;
-  password: string;
-  street: string;
-  number: string;
-  neighborhood: string;
-  cityState: string;
+  fullName?: string;
+  phone?: string;
+  password?: string;
   avatarUrl?: string;
+  address?: {
+    cep?: string;
+    street?: string;
+    number?: string;
+    complement?: string;
+    neighborhood?: string;
+    city?: string;
+    state?: string;
+  };
 }
 
 export interface CartItem {

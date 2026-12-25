@@ -1,17 +1,82 @@
-import React, { useEffect, useState } from "react";
-import {
-  DEFAULT_USER_AVATAR,
-  formatCpf,
-  formatPhone,
-} from "../services/database";
-
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { DEFAULT_USER_AVATAR } from "../services/database";
 import type {
   UserAccount,
   UserProfileUpdateInput,
   UserRegistrationInput,
 } from "../types/shop";
 
-type AccountModalProps = {
+const PASSWORD_RULES = [
+  {
+    id: "min-length",
+    label: "Mínimo de 6 caracteres",
+    test: (value: string) => value.length >= 6,
+  },
+  {
+    id: "lowercase",
+    label: "Pelo menos uma letra minúscula (a-z)",
+    test: (value: string) => /[a-z]/.test(value),
+  },
+  {
+    id: "uppercase",
+    label: "Pelo menos uma letra maiúscula (A-Z)",
+    test: (value: string) => /[A-Z]/.test(value),
+  },
+  {
+    id: "number",
+    label: "Pelo menos um número (0-9)",
+    test: (value: string) => /\d/.test(value),
+  },
+];
+
+export function validateStrongPassword(password: string): string | null {
+  if (!password) {
+    return "A senha é obrigatória.";
+  }
+
+  const unmetRules = PASSWORD_RULES.filter((rule) => !rule.test(password)).map(
+    (rule) => rule.label.toLowerCase()
+  );
+
+  if (unmetRules.length > 0) {
+    return `A senha deve conter: ${unmetRules.join(", ")}.`;
+  }
+
+  return null;
+}
+
+interface PasswordRequirementNoticeProps {
+  password: string;
+}
+
+function PasswordRequirementNotice({ password }: PasswordRequirementNoticeProps) {
+  return (
+    <div
+      className="password-requirements-box"
+      role="note"
+      aria-label="Requisitos obrigatórios da senha"
+    >
+      <p className="password-requirements-title">
+        Requisitos obrigatórios da senha:
+      </p>
+      <ul className="password-requirements-list">
+        {PASSWORD_RULES.map((rule) => {
+          const passed = rule.test(password);
+          return (
+            <li
+              key={rule.id}
+              className={passed ? "req-ok" : "req-pending"}
+            >
+              <span aria-hidden="true">{passed ? "✓" : "•"}</span> {rule.label}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+interface AccountModalProps {
   isOpen: boolean;
   initialMode: "login" | "register" | "profile";
   currentUser: UserAccount | null;
@@ -26,9 +91,9 @@ type AccountModalProps = {
   onUpdateProfile: (
     data: UserProfileUpdateInput
   ) => Promise<{ ok: boolean; message?: string }>;
-};
+}
 
-export const AccountModal: React.FC<AccountModalProps> = ({
+export function AccountModal({
   isOpen,
   initialMode,
   currentUser,
@@ -36,82 +101,71 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onLogin,
   onRegister,
   onUpdateProfile,
-}) => {
-  const [mode, setMode] = useState<"login" | "register" | "profile">("login");
-
-  const [loginIdentifier, setLoginIdentifier] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-
-  const [loginUsername, setLoginUsername] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [birthDate, setBirthDate] = useState("");
-  const [cpf, setCpf] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
-  const [password, setPassword] = useState("");
-  const [street, setStreet] = useState("");
-  const [number, setNumber] = useState("");
-  const [neighborhood, setNeighborhood] = useState("");
-  const [cityState, setCityState] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState(DEFAULT_USER_AVATAR);
-
+}: AccountModalProps) {
+  const [mode, setMode] = useState<"login" | "register" | "profile">(initialMode);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     text: string;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState(DEFAULT_USER_AVATAR);
+
+  const [cep, setCep] = useState("");
+  const [street, setStreet] = useState("");
+  const [number, setNumber] = useState("");
+  const [complement, setComplement] = useState("");
+  const [neighborhood, setNeighborhood] = useState("");
+  const [city, setCity] = useState("");
+  const [stateUf, setStateUf] = useState("");
+
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
     setSubmitting(false);
 
-    if (initialMode === "profile" && currentUser) {
+    if (currentUser && initialMode === "profile") {
       setMode("profile");
-      setLoginUsername(currentUser.login || "");
-      setFullName(currentUser.fullName || "");
-      setBirthDate(currentUser.birthDate || "");
-      setCpf(formatCpf(currentUser.cpf || ""));
-      setWhatsapp(formatPhone(currentUser.whatsapp || ""));
-      setPassword(currentUser.password || "");
-      setStreet(currentUser.street || "");
-      setNumber(currentUser.number || "");
-      setNeighborhood(currentUser.neighborhood || "");
-      setCityState(currentUser.cityState || "");
+      setFullName(currentUser.fullName);
+      setEmail(currentUser.email);
+      setPhone(currentUser.phone);
+      setPassword("");
       setAvatarUrl(currentUser.avatarUrl || DEFAULT_USER_AVATAR);
+      setCep(currentUser.address?.cep ?? "");
+      setStreet(currentUser.address?.street ?? "");
+      setNumber(currentUser.address?.number ?? "");
+      setComplement(currentUser.address?.complement ?? "");
+      setNeighborhood(currentUser.address?.neighborhood ?? "");
+      setCity(currentUser.address?.city ?? "");
+      setStateUf(currentUser.address?.state ?? "");
     } else if (initialMode === "register") {
       setMode("register");
-      setLoginUsername("");
-      setFullName("");
-      setBirthDate("");
-      setCpf("");
-      setWhatsapp("");
       setPassword("");
-      setStreet("");
-      setNumber("");
-      setNeighborhood("");
-      setCityState("");
-      setAvatarUrl(DEFAULT_USER_AVATAR);
     } else {
       setMode("login");
-      setLoginIdentifier("");
       setLoginPassword("");
     }
   }, [isOpen, initialMode, currentUser]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleEsc = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const handleAvatarFileChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleAvatarChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -123,105 +177,132 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      setFeedback({
-        type: "error",
-        text: "A foto de perfil deve ter no máximo 2 MB.",
-      });
-      return;
-    }
-
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
         setAvatarUrl(reader.result);
-        setFeedback(null);
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleLoginSubmit = async (event: React.FormEvent) => {
+  const handleLoginSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFeedback(null);
-    setSubmitting(true);
-    try {
-      const res = await onLogin(loginIdentifier, loginPassword);
-      if (!res.ok) {
-        setFeedback({
-          type: "error",
-          text: res.message || "Não foi possível entrar.",
-        });
-        return;
-      }
-      onClose();
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
-  const handleRegisterSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setFeedback(null);
-    setSubmitting(true);
-    try {
-      const res = await onRegister({
-        login: loginUsername,
-        fullName,
-        birthDate,
-        cpf,
-        whatsapp,
-        password,
-        street,
-        number,
-        neighborhood,
-        cityState,
-        avatarUrl,
-      });
-      if (!res.ok) {
-        setFeedback({
-          type: "error",
-          text: res.message || "Não foi possível concluir o cadastro.",
-        });
-        return;
-      }
-      onClose();
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleProfileSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setFeedback(null);
-    setSubmitting(true);
-    try {
-      const res = await onUpdateProfile({
-        login: loginUsername,
-        fullName,
-        birthDate,
-        whatsapp,
-        password,
-        street,
-        number,
-        neighborhood,
-        cityState,
-        avatarUrl,
-      });
-      if (!res.ok) {
-        setFeedback({
-          type: "error",
-          text: res.message || "Não foi possível salvar as alterações.",
-        });
-        return;
-      }
+    if (!loginIdentifier.trim() || !loginPassword) {
       setFeedback({
-        type: "success",
-        text: "Dados da conta atualizados com sucesso!",
+        type: "error",
+        text: "Preencha usuário/e-mail e senha para entrar.",
       });
-    } finally {
-      setSubmitting(false);
+      return;
     }
+
+    setSubmitting(true);
+    const result = await onLogin(loginIdentifier.trim(), loginPassword);
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setFeedback({
+        type: "error",
+        text: result.message || "Credenciais inválidas.",
+      });
+      return;
+    }
+
+    onClose();
+  };
+
+  const handleRegisterSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFeedback(null);
+
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) {
+      setFeedback({ type: "error", text: passwordError });
+      return;
+    }
+
+    setSubmitting(true);
+    const result = await onRegister({
+      fullName: fullName.trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      password,
+      avatarUrl,
+      address: {
+        cep: cep.trim(),
+        street: street.trim(),
+        number: number.trim(),
+        complement: complement.trim(),
+        neighborhood: neighborhood.trim(),
+        city: city.trim(),
+        state: stateUf.trim().toUpperCase(),
+      },
+    });
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setFeedback({
+        type: "error",
+        text: result.message || "Não foi possível concluir o cadastro.",
+      });
+      return;
+    }
+
+    onClose();
+  };
+
+  const handleProfileSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!currentUser) return;
+    setFeedback(null);
+
+    const trimmedPassword = password.trim();
+    if (trimmedPassword) {
+      const passwordError = validateStrongPassword(trimmedPassword);
+      if (passwordError) {
+        setFeedback({ type: "error", text: passwordError });
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    const payload: UserProfileUpdateInput = {
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+      avatarUrl,
+      address: {
+        cep: cep.trim(),
+        street: street.trim(),
+        number: number.trim(),
+        complement: complement.trim(),
+        neighborhood: neighborhood.trim(),
+        city: city.trim(),
+        state: stateUf.trim().toUpperCase(),
+      },
+    };
+
+    if (trimmedPassword) {
+      payload.password = trimmedPassword;
+    }
+
+    const result = await onUpdateProfile(payload);
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setFeedback({
+        type: "error",
+        text: result.message || "Erro ao atualizar perfil.",
+      });
+      return;
+    }
+
+    setPassword("");
+    setFeedback({
+      type: "success",
+      text: "Dados da conta atualizados com sucesso.",
+    });
   };
 
   return (
@@ -238,8 +319,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             {mode === "profile"
               ? "Minha conta"
               : mode === "register"
-                ? "Criar conta"
-                : "Entrar na conta"}
+              ? "Criar conta"
+              : "Entrar"}
           </h2>
           <button
             type="button"
@@ -252,11 +333,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         </div>
 
         {!currentUser && (
-          <div className="account-tabs" role="tablist">
+          <div className="account-tabs">
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "login"}
               className={`account-tab-btn ${mode === "login" ? "active" : ""}`}
               onClick={() => {
                 setMode("login");
@@ -267,26 +346,27 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-              className={`account-tab-btn ${mode === "register" ? "active" : ""
-                }`}
+              className={`account-tab-btn ${
+                mode === "register" ? "active" : ""
+              }`}
               onClick={() => {
                 setMode("register");
+                setPassword("");
                 setFeedback(null);
               }}
             >
-              Registrar
+              Cadastrar
             </button>
           </div>
         )}
 
         {feedback && (
           <div
-            className={`form-feedback ${feedback.type === "error"
+            className={`form-feedback ${
+              feedback.type === "error"
                 ? "form-feedback-error"
                 : "form-feedback-success"
-              }`}
+            }`}
             role="alert"
           >
             {feedback.text}
@@ -296,24 +376,24 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         {mode === "login" && !currentUser && (
           <form onSubmit={handleLoginSubmit} className="account-form">
             <label className="form-field">
-              <span>CPF ou Login</span>
+              <span>E-mail ou usuário *</span>
               <input
                 type="text"
-                placeholder="Digite seu login ou CPF"
+                required
                 value={loginIdentifier}
                 onChange={(e) => setLoginIdentifier(e.target.value)}
-                required
+                placeholder="seu@email.com ou usuário"
               />
             </label>
 
             <label className="form-field">
-              <span>Senha</span>
+              <span>Senha *</span>
               <input
                 type="password"
-                placeholder="Digite sua senha"
+                required
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                required
+                placeholder="Digite sua senha"
               />
             </label>
 
@@ -330,25 +410,21 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               className="switch-to-register-btn"
               onClick={() => {
                 setMode("register");
+                setPassword("");
                 setFeedback(null);
               }}
             >
-              Não é registrado ainda? Registrar
+              Ainda não tem conta? Cadastre-se
             </button>
           </form>
         )}
 
-        {(mode === "register" || (mode === "profile" && currentUser)) && (
-          <form
-            onSubmit={
-              mode === "profile" ? handleProfileSubmit : handleRegisterSubmit
-            }
-            className="account-form"
-          >
+        {mode === "register" && !currentUser && (
+          <form onSubmit={handleRegisterSubmit} className="account-form">
             <div className="avatar-upload-row">
               <img
                 src={avatarUrl || DEFAULT_USER_AVATAR}
-                alt="Prévia da foto de perfil"
+                alt="Prévia do avatar"
                 className="modal-avatar-preview"
               />
               <label className="upload-photo-label">
@@ -356,97 +432,97 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={handleAvatarFileChange}
+                  onChange={handleAvatarChange}
                   hidden
                 />
               </label>
             </div>
 
             <label className="form-field">
-              <span>Login *</span>
-              <input
-                type="text"
-                placeholder="Escolha um login (ex.: maria_silva)"
-                value={loginUsername}
-                onChange={(e) => setLoginUsername(e.target.value)}
-                minLength={3}
-                required
-              />
-            </label>
-
-            <label className="form-field">
               <span>Nome completo *</span>
               <input
                 type="text"
-                placeholder="Seu nome completo"
+                required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                required
+                placeholder="Seu nome completo"
               />
             </label>
 
             <div className="form-row-2">
               <label className="form-field">
-                <span>Data de nascimento *</span>
+                <span>E-mail *</span>
                 <input
-                  type="date"
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
+                  type="email"
                   required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seu@email.com"
                 />
               </label>
 
               <label className="form-field">
-                <span>CPF *</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="000.000.000-00"
-                  value={cpf}
-                  onChange={(e) => setCpf(formatCpf(e.target.value))}
-                  disabled={mode === "profile"}
-                  required
-                />
-              </label>
-            </div>
-
-            <div className="form-row-2">
-              <label className="form-field">
-                <span>WhatsApp *</span>
+                <span>Telefone / WhatsApp *</span>
                 <input
                   type="tel"
-                  inputMode="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                   placeholder="(34) 99999-9999"
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(formatPhone(e.target.value))}
-                  required
-                />
-              </label>
-
-              <label className="form-field">
-                <span>Senha *</span>
-                <input
-                  type="password"
-                  placeholder="Mínimo 4 caracteres"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={4}
-                  required
                 />
               </label>
             </div>
+
+            <label className="form-field">
+              <span>Senha *</span>
+              <input
+                type="password"
+                required
+                minLength={6}
+                pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Ex.: Arte2026"
+              />
+            </label>
+
+            <PasswordRequirementNotice password={password} />
 
             <p className="address-section-title">Endereço de entrega</p>
 
-            <div className="form-row-street">
+            <div className="form-row-2">
               <label className="form-field">
-                <span>Rua *</span>
+                <span>CEP *</span>
                 <input
                   type="text"
-                  placeholder="Nome da rua ou avenida"
+                  required
+                  value={cep}
+                  onChange={(e) => setCep(e.target.value)}
+                  placeholder="38000-000"
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Bairro *</span>
+                <input
+                  type="text"
+                  required
+                  value={neighborhood}
+                  onChange={(e) => setNeighborhood(e.target.value)}
+                  placeholder="Bairro"
+                />
+              </label>
+            </div>
+
+            <div className="form-row-street">
+              <label className="form-field">
+                <span>Rua / Avenida *</span>
+                <input
+                  type="text"
+                  required
                   value={street}
                   onChange={(e) => setStreet(e.target.value)}
-                  required
+                  placeholder="Rua ou Avenida"
                 />
               </label>
 
@@ -454,34 +530,45 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 <span>Número *</span>
                 <input
                   type="text"
-                  placeholder="Nº"
+                  required
                   value={number}
                   onChange={(e) => setNumber(e.target.value)}
-                  required
+                  placeholder="Nº"
                 />
               </label>
             </div>
 
+            <label className="form-field">
+              <span>Complemento</span>
+              <input
+                type="text"
+                value={complement}
+                onChange={(e) => setComplement(e.target.value)}
+                placeholder="Apto, bloco, referência (opcional)"
+              />
+            </label>
+
             <div className="form-row-2">
               <label className="form-field">
-                <span>Bairro *</span>
+                <span>Cidade *</span>
                 <input
                   type="text"
-                  placeholder="Seu bairro"
-                  value={neighborhood}
-                  onChange={(e) => setNeighborhood(e.target.value)}
                   required
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Uberaba"
                 />
               </label>
 
               <label className="form-field">
-                <span>Cidade / Estado *</span>
+                <span>Estado (UF) *</span>
                 <input
                   type="text"
-                  placeholder="Ex.: Uberaba - MG"
-                  value={cityState}
-                  onChange={(e) => setCityState(e.target.value)}
                   required
+                  maxLength={2}
+                  value={stateUf}
+                  onChange={(e) => setStateUf(e.target.value.toUpperCase())}
+                  placeholder="MG"
                 />
               </label>
             </div>
@@ -491,15 +578,161 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               className="primary-submit-btn"
               disabled={submitting}
             >
-              {submitting
-                ? "Salvando..."
-                : mode === "profile"
-                  ? "Salvar alterações"
-                  : "Concluir cadastro"}
+              {submitting ? "Cadastrando..." : "Criar conta"}
+            </button>
+          </form>
+        )}
+
+        {mode === "profile" && currentUser && (
+          <form onSubmit={handleProfileSubmit} className="account-form">
+            <div className="avatar-upload-row">
+              <img
+                src={avatarUrl || DEFAULT_USER_AVATAR}
+                alt={currentUser.fullName}
+                className="modal-avatar-preview"
+              />
+              <label className="upload-photo-label">
+                <span>Alterar foto</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarChange}
+                  hidden
+                />
+              </label>
+            </div>
+
+            <label className="form-field">
+              <span>Nome completo *</span>
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+              />
+            </label>
+
+            <div className="form-row-2">
+              <label className="form-field">
+                <span>E-mail</span>
+                <input type="email" disabled value={email} />
+              </label>
+
+              <label className="form-field">
+                <span>Telefone / WhatsApp *</span>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <label className="form-field">
+              <span>Nova senha (deixe em branco para manter a atual)</span>
+              <input
+                type="password"
+                minLength={6}
+                pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Ex.: NovaSenha2026"
+              />
+            </label>
+
+            {password.length > 0 && (
+              <PasswordRequirementNotice password={password} />
+            )}
+
+            <p className="address-section-title">Endereço de entrega</p>
+
+            <div className="form-row-2">
+              <label className="form-field">
+                <span>CEP *</span>
+                <input
+                  type="text"
+                  required
+                  value={cep}
+                  onChange={(e) => setCep(e.target.value)}
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Bairro *</span>
+                <input
+                  type="text"
+                  required
+                  value={neighborhood}
+                  onChange={(e) => setNeighborhood(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="form-row-street">
+              <label className="form-field">
+                <span>Rua / Avenida *</span>
+                <input
+                  type="text"
+                  required
+                  value={street}
+                  onChange={(e) => setStreet(e.target.value)}
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Número *</span>
+                <input
+                  type="text"
+                  required
+                  value={number}
+                  onChange={(e) => setNumber(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <label className="form-field">
+              <span>Complemento</span>
+              <input
+                type="text"
+                value={complement}
+                onChange={(e) => setComplement(e.target.value)}
+              />
+            </label>
+
+            <div className="form-row-2">
+              <label className="form-field">
+                <span>Cidade *</span>
+                <input
+                  type="text"
+                  required
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Estado (UF) *</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={2}
+                  value={stateUf}
+                  onChange={(e) => setStateUf(e.target.value.toUpperCase())}
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className="primary-submit-btn"
+              disabled={submitting}
+            >
+              {submitting ? "Salvando..." : "Salvar alterações"}
             </button>
           </form>
         )}
       </div>
     </div>
   );
-};
+}

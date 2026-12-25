@@ -1028,6 +1028,10 @@ export function App() {
         >
           {activePage === "gallery" ? (
             <div className="arts-container">
+              <div className="xmas-banner" role="note" aria-label="Mensagem de Natal">
+                <span>✦ Boas Festas! Obras artesanais feitas à mão com carinho ✦</span>
+              </div>
+
               <div
                 className="category-bar"
                 role="tablist"
