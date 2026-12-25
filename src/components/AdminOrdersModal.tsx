@@ -100,7 +100,7 @@ export function AdminOrdersModal({
                   {buyer && (
                     <>
                       {" "}
-                      • <strong>CPF:</strong> {formatCpf(buyer.cpf)} •{" "}
+                      {buyer.cpf ? formatCpf(buyer.cpf) : "Não informado"}
                       <strong>WhatsApp:</strong>{" "}
                       {formatPhone(buyer.whatsapp || "") || "-"}
                       <div className="admin-buyer-address">

@@ -277,7 +277,7 @@ export function OrdersModal({
             <div className="transfer-section">
               <strong>2. Adquirente (Novo Proprietário):</strong>
               <span>Nome: {currentUser.fullName}</span>
-              <span>CPF: {formatCpf(currentUser.cpf)}</span>
+{currentUser.cpf ? formatCpf(currentUser.cpf) : "Não informado"}
               <span>
                 Endereço: {currentUser.street}, {currentUser.number} —{" "}
                 {currentUser.neighborhood}, {currentUser.cityState}
