@@ -1481,7 +1481,7 @@ export function App() {
             {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
             {currentMedia.type === "video"
               ? isMobileViewport && currentMedia.mobileSrc
-                ? " (Vídeo • Mobile)"
+                ? " (Vídeo • Celular)"
                 : " (Vídeo)"
               : ""}
           </div>
