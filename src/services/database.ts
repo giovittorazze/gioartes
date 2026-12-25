@@ -7,6 +7,7 @@ import type {
   OrderRecord,
   ShippingOption,
   UserAccount,
+  UserAddress,
   UserProfileUpdateInput,
   UserRegistrationInput,
 } from "../types/shop";
@@ -63,19 +64,166 @@ export function formatPhone(phone: string): string {
   return phone;
 }
 
-function validateRequiredFields(data: {
+interface NormalizedUserPayload {
   login: string;
+  email: string;
   fullName: string;
   birthDate: string;
+  cpf: string;
   whatsapp: string;
+  phone: string;
   password: string;
   street: string;
   number: string;
+  complement: string;
   neighborhood: string;
   cityState: string;
-}): string | null {
+  cep: string;
+  city: string;
+  state: string;
+  avatarUrl: string;
+}
+
+function buildCityState(
+  cityState?: string,
+  city?: string,
+  state?: string
+): string {
+  if (cityState?.trim()) return cityState.trim();
+  const cleanCity = city?.trim() ?? "";
+  const cleanState = state?.trim().toUpperCase() ?? "";
+  if (cleanCity && cleanState) return `${cleanCity} - ${cleanState}`;
+  return cleanCity || cleanState;
+}
+
+function normalizeRegistrationPayload(
+  input: UserRegistrationInput
+): NormalizedUserPayload {
+  const addr: Partial<UserAddress> = input.address ?? {};
+  const street = (input.street ?? addr.street ?? "").trim();
+  const number = (input.number ?? addr.number ?? "").trim();
+  const neighborhood = (input.neighborhood ?? addr.neighborhood ?? "").trim();
+  const cityState = buildCityState(
+    input.cityState ?? addr.cityState,
+    addr.city,
+    addr.state
+  );
+  const contactPhone = (input.whatsapp ?? input.phone ?? "").trim();
+  const email = (input.email ?? "").trim();
+  const login = (input.login ?? email).trim();
+
+  return {
+    login,
+    email,
+    fullName: (input.fullName ?? "").trim(),
+    birthDate: (input.birthDate ?? "").trim(),
+    cpf: normalizeCpf(input.cpf ?? ""),
+    whatsapp: contactPhone,
+    phone: contactPhone,
+    password: input.password ?? "",
+    street,
+    number,
+    complement: (addr.complement ?? "").trim(),
+    neighborhood,
+    cityState,
+    cep: (addr.cep ?? "").trim(),
+    city: (addr.city ?? "").trim(),
+    state: (addr.state ?? "").trim().toUpperCase(),
+    avatarUrl: input.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
+  };
+}
+
+function normalizeProfileUpdatePayload(
+  input: UserProfileUpdateInput,
+  existingUser?: UserAccount
+): NormalizedUserPayload {
+  const existingAddr: Partial<UserAddress> = existingUser?.address ?? {};
+  const nextAddr: Partial<UserAddress> = input.address ?? {};
+
+  const street = (
+    input.street ??
+    nextAddr.street ??
+    existingUser?.street ??
+    existingAddr.street ??
+    ""
+  ).trim();
+
+  const number = (
+    input.number ??
+    nextAddr.number ??
+    existingUser?.number ??
+    existingAddr.number ??
+    ""
+  ).trim();
+
+  const neighborhood = (
+    input.neighborhood ??
+    nextAddr.neighborhood ??
+    existingUser?.neighborhood ??
+    existingAddr.neighborhood ??
+    ""
+  ).trim();
+
+  const cityState = buildCityState(
+    input.cityState ??
+      nextAddr.cityState ??
+      existingUser?.cityState ??
+      existingAddr.cityState,
+    nextAddr.city ?? existingAddr.city,
+    nextAddr.state ?? existingAddr.state
+  );
+
+  const contactPhone = (
+    input.whatsapp ??
+    input.phone ??
+    existingUser?.whatsapp ??
+    existingUser?.phone ??
+    ""
+  ).trim();
+
+  const email = (input.email ?? existingUser?.email ?? "").trim();
+  const login = (input.login ?? existingUser?.login ?? email).trim();
+  const fullName = (
+    input.fullName ??
+    existingUser?.fullName ??
+    ""
+  ).trim();
+
+  return {
+    login,
+    email,
+    fullName,
+    birthDate: (input.birthDate ?? existingUser?.birthDate ?? "").trim(),
+    cpf: normalizeCpf(input.cpf ?? existingUser?.cpf ?? ""),
+    whatsapp: contactPhone,
+    phone: contactPhone,
+    password:
+      input.password && input.password.trim()
+        ? input.password
+        : existingUser?.password ?? "",
+    street,
+    number,
+    complement: (nextAddr.complement ?? existingAddr.complement ?? "").trim(),
+    neighborhood,
+    cityState,
+    cep: (nextAddr.cep ?? existingAddr.cep ?? "").trim(),
+    city: (nextAddr.city ?? existingAddr.city ?? "").trim(),
+    state: (nextAddr.state ?? existingAddr.state ?? "").trim().toUpperCase(),
+    avatarUrl:
+      input.avatarUrl?.trim() ||
+      existingUser?.avatarUrl ||
+      DEFAULT_USER_AVATAR,
+  };
+}
+
+function validateRequiredFields(
+  data: NormalizedUserPayload,
+  options: { requireBirthDate?: boolean } = {}
+): string | null {
+  const requireBirthDate = options.requireBirthDate ?? false;
+
   const cleanLogin = data.login.trim();
-  if (!cleanLogin) return "Preencha o campo Login.";
+  if (!cleanLogin) return "Preencha o campo Login ou E-mail.";
   if (cleanLogin.length < 3) {
     return "O campo Login deve ter pelo menos 3 caracteres.";
   }
@@ -83,9 +231,11 @@ function validateRequiredFields(data: {
     return "Este Login não está disponível.";
   }
   if (!data.fullName.trim()) return "Preencha o campo Nome completo.";
-  if (!data.birthDate.trim()) return "Preencha o campo Data de nascimento.";
+  if (requireBirthDate && !data.birthDate.trim()) {
+    return "Preencha o campo Data de nascimento.";
+  }
   if (normalizePhone(data.whatsapp).length < 10) {
-    return "Preencha o campo WhatsApp com DDD (mínimo 10 dígitos).";
+    return "Preencha o campo WhatsApp / Telefone com DDD (mínimo 10 dígitos).";
   }
   if (!data.password.trim() || data.password.trim().length < 4) {
     return "Preencha o campo Senha (mínimo de 4 caracteres).";
@@ -100,6 +250,7 @@ function validateRequiredFields(data: {
 interface DbUserRow {
   id: string;
   login?: string | null;
+  email?: string | null;
   full_name: string;
   birth_date: string;
   cpf: string;
@@ -144,20 +295,32 @@ interface DbArtCommentRow {
 }
 
 function mapUserRow(row: DbUserRow): UserAccount {
+  const loginValue = row.login?.trim() || row.email?.trim() || row.cpf;
+  const emailValue = row.email?.trim() || row.login?.trim() || "";
+  const avatar = row.avatar_url || DEFAULT_USER_AVATAR;
+
   return {
     id: row.id,
-    login: row.login?.trim() || row.cpf,
+    login: loginValue,
+    email: emailValue,
     fullName: row.full_name,
     birthDate: row.birth_date,
     cpf: row.cpf,
     whatsapp: row.whatsapp,
+    phone: row.whatsapp,
     password: row.password,
     street: row.street,
     number: row.number,
     neighborhood: row.neighborhood,
     cityState: row.city_state,
-    avatarUrl: row.avatar_url || DEFAULT_USER_AVATAR,
+    avatarUrl: avatar,
     createdAt: row.created_at,
+    address: {
+      street: row.street,
+      number: row.number,
+      neighborhood: row.neighborhood,
+      cityState: row.city_state,
+    },
   };
 }
 
@@ -281,7 +444,7 @@ export const db = {
   }> {
     const trimmedId = identifierInput.trim();
     if (!trimmedId) {
-      return { ok: false, message: "Informe seu CPF ou login." };
+      return { ok: false, message: "Informe seu CPF, e-mail ou login." };
     }
     if (!passwordInput.trim()) {
       return { ok: false, message: "Informe a sua senha." };
@@ -326,7 +489,7 @@ export const db = {
       return {
         ok: false,
         message:
-          "Usuário não encontrado. Verifique seu Login/CPF ou clique em 'Não é registrado ainda? Registrar'.",
+          "Usuário não encontrado. Verifique seu Login/CPF ou clique em 'Cadastrar'.",
       };
     }
 
@@ -348,18 +511,28 @@ export const db = {
   async registerUser(
     input: UserRegistrationInput
   ): Promise<{ ok: boolean; message?: string; user?: UserAccount }> {
-    const fieldError = validateRequiredFields(input);
+    const normalized = normalizeRegistrationPayload(input);
+    const hasExplicitBirthDate = Boolean(input.birthDate?.trim());
+    const fieldError = validateRequiredFields(normalized, {
+      requireBirthDate: hasExplicitBirthDate,
+    });
     if (fieldError) return { ok: false, message: fieldError };
 
-    const cleanLogin = input.login.trim();
+    const cleanLogin = normalized.login.trim();
     const normalizedLogin = normalizeLogin(cleanLogin);
-    const cleanCpf = normalizeCpf(input.cpf);
-    if (cleanCpf.length !== 11) {
+    const hasExplicitCpf = Boolean(input.cpf?.trim());
+    const cleanCpf = hasExplicitCpf
+      ? normalized.cpf
+      : `000${Date.now().toString().slice(-8)}`;
+
+    if (hasExplicitCpf && cleanCpf.length !== 11) {
       return { ok: false, message: "Preencha um CPF válido com 11 dígitos." };
     }
 
     const [{ data: existingCpf }, { data: existingLogin }] = await Promise.all([
-      supabase.from("users").select("id").eq("cpf", cleanCpf).maybeSingle(),
+      hasExplicitCpf
+        ? supabase.from("users").select("id").eq("cpf", cleanCpf).maybeSingle()
+        : Promise.resolve({ data: null }),
       supabase
         .from("users")
         .select("id")
@@ -377,23 +550,24 @@ export const db = {
     if (existingLogin) {
       return {
         ok: false,
-        message: "Este Login já está em uso. Escolha outro login.",
+        message: "Este Login ou E-mail já está em uso. Escolha outro.",
       };
     }
 
     const newRow: DbUserRow = {
       id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       login: cleanLogin,
-      full_name: input.fullName.trim(),
-      birth_date: input.birthDate.trim(),
+      email: normalized.email || cleanLogin,
+      full_name: normalized.fullName,
+      birth_date: normalized.birthDate,
       cpf: cleanCpf,
-      whatsapp: normalizePhone(input.whatsapp),
-      password: input.password,
-      street: input.street.trim(),
-      number: input.number.trim(),
-      neighborhood: input.neighborhood.trim(),
-      city_state: input.cityState.trim(),
-      avatar_url: input.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
+      whatsapp: normalizePhone(normalized.whatsapp),
+      password: normalized.password,
+      street: normalized.street,
+      number: normalized.number,
+      neighborhood: normalized.neighborhood,
+      city_state: normalized.cityState,
+      avatar_url: normalized.avatarUrl,
       created_at: new Date().toISOString(),
     };
 
@@ -417,10 +591,17 @@ export const db = {
     userId: string,
     input: UserProfileUpdateInput
   ): Promise<{ ok: boolean; message?: string; user?: UserAccount }> {
-    const fieldError = validateRequiredFields(input);
+    const existingUser = await this.getCurrentUser();
+    const normalized = normalizeProfileUpdatePayload(
+      input,
+      existingUser ?? undefined
+    );
+    const fieldError = validateRequiredFields(normalized, {
+      requireBirthDate: Boolean(existingUser?.birthDate?.trim()),
+    });
     if (fieldError) return { ok: false, message: fieldError };
 
-    const cleanLogin = input.login.trim();
+    const cleanLogin = normalized.login.trim();
     const normalizedLogin = normalizeLogin(cleanLogin);
 
     const { data: conflictUser } = await supabase
@@ -441,15 +622,16 @@ export const db = {
       .from("users")
       .update({
         login: cleanLogin,
-        full_name: input.fullName.trim(),
-        birth_date: input.birthDate.trim(),
-        whatsapp: normalizePhone(input.whatsapp),
-        password: input.password,
-        street: input.street.trim(),
-        number: input.number.trim(),
-        neighborhood: input.neighborhood.trim(),
-        city_state: input.cityState.trim(),
-        avatar_url: input.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
+        email: normalized.email || cleanLogin,
+        full_name: normalized.fullName,
+        birth_date: normalized.birthDate,
+        whatsapp: normalizePhone(normalized.whatsapp),
+        password: normalized.password,
+        street: normalized.street,
+        number: normalized.number,
+        neighborhood: normalized.neighborhood,
+        city_state: normalized.cityState,
+        avatar_url: normalized.avatarUrl,
       })
       .eq("id", userId)
       .select("*")

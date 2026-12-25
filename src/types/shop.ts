@@ -48,8 +48,19 @@ export interface UserAccount {
   number?: string;
   neighborhood?: string;
   cityState?: string;
-  address?: UserAddress;
+  createdAt?: string;
+  address?: {
+    cep?: string;
+    street: string;
+    number: string;
+    complement?: string;
+    neighborhood: string;
+    city?: string;
+    state?: string;
+    cityState?: string;
+  };
 }
+
 
 export interface UserRegistrationInput {
   login?: string;
