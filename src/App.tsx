@@ -24,6 +24,59 @@ import type {
 const assetUrl = (path: string) =>
   `${import.meta.env.BASE_URL}${path.replace(/^\/+/, "")}`;
 
+type MediaEntry =
+  | { type: "image"; src: string }
+  | { type: "video"; src: string; mobileSrc?: string };
+
+type ArtItemWithMobileMedia = Omit<ArtItem, "media"> & {
+  media: MediaEntry[];
+};
+
+const MOBILE_MEDIA_QUERY = "(max-width: 768px)";
+
+function getIsMobileViewport(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+}
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    getIsMobileViewport()
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+
+    const mediaQueryList = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const handleChange = () => {
+      setIsMobile(mediaQueryList.matches);
+    };
+
+    handleChange();
+
+    if (typeof mediaQueryList.addEventListener === "function") {
+      mediaQueryList.addEventListener("change", handleChange);
+      return () => mediaQueryList.removeEventListener("change", handleChange);
+    }
+
+    mediaQueryList.addListener(handleChange);
+    return () => mediaQueryList.removeListener(handleChange);
+  }, []);
+
+  return isMobile;
+}
+
+function resolveVideoSrc(media: MediaEntry, isMobile: boolean): string {
+  if (media.type === "video" && isMobile && media.mobileSrc) {
+    return media.mobileSrc;
+  }
+  return media.src;
+}
+
 const categoryOptions: { key: CategoryFilter; label: string }[] = [
   { key: "todas", label: "Todos" },
   { key: "desenhos", label: "Desenhos" },
@@ -31,7 +84,7 @@ const categoryOptions: { key: CategoryFilter; label: string }[] = [
   { key: "mobiles", label: "Mobiles" },
 ];
 
-const initialArtItems: ArtItem[] = [
+const initialArtItems: ArtItemWithMobileMedia[] = [
   {
     id: 12,
     title: "Desenho - Goku Super Saiyajin 3 (Emoldurado)",
@@ -46,7 +99,12 @@ const initialArtItems: ArtItem[] = [
     media: [
       { type: "image", src: assetUrl("/artes/gokussj3.JPEG") },
       { type: "image", src: assetUrl("/artes/gokussj3_2.JPEG") },
-      { type: "video", src: assetUrl("/artes/gokussj3_video.MP4") },
+      { type: "image", src: assetUrl("/artes/gokussj3_emoldurado.JPEG") },
+      {
+        type: "video",
+        src: assetUrl("/artes/gokussj3_video.mp4"),
+        mobileSrc: assetUrl("/artes/gokussj3_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -62,7 +120,11 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/nsaparecida.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/nsaparecida.JPEG") },
-      { type: "video", src: assetUrl("/artes/nsaparecida_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/nsaparecida_video.mp4"),
+        mobileSrc: assetUrl("/artes/nsaparecida_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -78,7 +140,11 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/iemanja.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/iemanja.JPEG") },
-      { type: "video", src: assetUrl("/artes/iemanja_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/iemanja_video.mp4"),
+        mobileSrc: assetUrl("/artes/iemanja_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -94,7 +160,11 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/mamaeoxum.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/mamaeoxum.JPEG") },
-      { type: "video", src: assetUrl("/artes/mamaeoxum_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/mamaeoxum_video.mp4"),
+        mobileSrc: assetUrl("/artes/mamaeoxum_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -110,7 +180,11 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/mariamadalena.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/mariamadalena.JPEG") },
-      { type: "video", src: assetUrl("/artes/mariamadalena_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/mariamadalena_video.mp4"),
+        mobileSrc: assetUrl("/artes/mariamadalena_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -126,7 +200,11 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/exutrancaruas.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/exutrancaruas.JPEG") },
-      { type: "video", src: assetUrl("/artes/exutrancaruas_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/exutrancaruas_video.mp4"),
+        mobileSrc: assetUrl("/artes/exutrancaruas_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -142,9 +220,17 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/mobileorixas_frente.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/mobileorixas_frente.JPEG") },
+      {
+        type: "video",
+        src: assetUrl("/artes/mobileorixas_frente_video.mp4"),
+        mobileSrc: assetUrl("/artes/mobileorixas_frente_video_mobile.mp4"),
+      },
       { type: "image", src: assetUrl("/artes/mobileorixas_verso.JPEG") },
-      { type: "video", src: assetUrl("/artes/mobileorixas_frente_video.MP4") },
-      { type: "video", src: assetUrl("/artes/mobileorixas_verso_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/mobileorixas_verso_video.mp4"),
+        mobileSrc: assetUrl("/artes/mobileorixas_verso_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -164,16 +250,22 @@ const initialArtItems: ArtItem[] = [
         src: assetUrl("/artes/mobilefraternidadebranca_frente.JPEG"),
       },
       {
+        type: "video",
+        src: assetUrl("/artes/mobilefraternidadebranca_frente_video.mp4"),
+        mobileSrc: assetUrl(
+          "/artes/mobilefraternidadebranca_frente_video_mobile.mp4"
+        ),
+      },
+      {
         type: "image",
         src: assetUrl("/artes/mobilefraternidadebranca_verso.JPEG"),
       },
       {
         type: "video",
-        src: assetUrl("/artes/mobilefraternidadebranca_frente_video.MP4"),
-      },
-      {
-        type: "video",
-        src: assetUrl("/artes/mobilefraternidadebranca_verso_video.MP4"),
+        src: assetUrl("/artes/mobilefraternidadebranca_verso_video.mp4"),
+        mobileSrc: assetUrl(
+          "/artes/mobilefraternidadebranca_verso_video_mobile.mp4"
+        ),
       },
     ],
   },
@@ -191,7 +283,11 @@ const initialArtItems: ArtItem[] = [
     media: [
       { type: "image", src: assetUrl("/artes/cavalo.JPEG") },
       { type: "image", src: assetUrl("/artes/cavalo_emoldurado.JPEG") },
-      { type: "video", src: assetUrl("/artes/cavalo_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/cavalo_video.MP4"),
+        mobileSrc: assetUrl("/artes/cavalo_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -207,7 +303,12 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/canarinho.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/canarinho.JPEG") },
-      { type: "video", src: assetUrl("/artes/canarinho_video.MP4") },
+      { type: "image", src: assetUrl("/artes/canarinho_emoldurado.JPEG") },
+      {
+        type: "video",
+        src: assetUrl("/artes/canarinho_video.mp4"),
+        mobileSrc: assetUrl("/artes/canarinho_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -223,7 +324,12 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/aguia.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/aguia.JPEG") },
-      { type: "video", src: assetUrl("/artes/aguia_video.MP4") },
+      { type: "image", src: assetUrl("/artes/aguia_emoldurada.JPEG") },
+      {
+        type: "video",
+        src: assetUrl("/artes/aguia_video.mp4"),
+        mobileSrc: assetUrl("/artes/aguia_video_mobile.mp4"),
+      },
     ],
   },
   {
@@ -239,7 +345,11 @@ const initialArtItems: ArtItem[] = [
     cover: assetUrl("/artes/ganesha.JPEG"),
     media: [
       { type: "image", src: assetUrl("/artes/ganesha.JPEG") },
-      { type: "video", src: assetUrl("/artes/ganesha_video.MP4") },
+      {
+        type: "video",
+        src: assetUrl("/artes/ganesha_video.mp4"),
+        mobileSrc: assetUrl("/artes/ganesha_video_mobile.mp4"),
+      },
     ],
   },
 ];
@@ -296,16 +406,19 @@ function CartIconSvg() {
 }
 
 export function App() {
+  const isMobileViewport = useIsMobileViewport();
   const [activePage, setActivePage] = useState<"gallery" | "atelier">("gallery");
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
   const hamburgerRef = useRef<HTMLDivElement | null>(null);
 
   const [artistInfoOpen, setArtistInfoOpen] = useState(false);
 
-  const [arts, setArts] = useState<ArtItem[]>(initialArtItems);
+  const [arts, setArts] = useState<ArtItemWithMobileMedia[]>(initialArtItems);
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>("todas");
-  const [selectedArt, setSelectedArt] = useState<ArtItem | null>(null);
+  const [selectedArt, setSelectedArt] = useState<ArtItemWithMobileMedia | null>(
+    null
+  );
   const [mediaIndex, setMediaIndex] = useState<number>(0);
 
   const [isAdmin, setIsAdmin] = useState<boolean>(() => db.isAdminLoggedIn());
@@ -346,7 +459,7 @@ export function App() {
     let active = true;
 
     (async () => {
-      const loadedArts = await db.getArts(initialArtItems);
+      const loadedArts = await db.getArts(initialArtItems as ArtItem[]);
       const loadedUser = await db.getCurrentUser();
       const loadedCart = loadedUser ? await db.getCart(loadedUser.id) : [];
       const loadedOrders = loadedUser
@@ -358,7 +471,33 @@ export function App() {
       const engagement = await db.getArtsEngagement(loadedUser?.id ?? null);
 
       if (!active) return;
-      setArts(loadedArts);
+
+      const mobileSrcByArtMedia = new Map<string, string>();
+      for (const art of initialArtItems) {
+        for (const m of art.media) {
+          if (m.type === "video" && m.mobileSrc) {
+            mobileSrcByArtMedia.set(`${art.id}:${m.src}`, m.mobileSrc);
+          }
+        }
+      }
+
+      const mergedArts: ArtItemWithMobileMedia[] = (
+        loadedArts as ArtItemWithMobileMedia[]
+      ).map((art) => ({
+        ...art,
+        media: art.media.map((m) => {
+          if (m.type === "video") {
+            return {
+              ...m,
+              mobileSrc:
+                m.mobileSrc ?? mobileSrcByArtMedia.get(`${art.id}:${m.src}`),
+            };
+          }
+          return m;
+        }),
+      }));
+
+      setArts(mergedArts);
       setCurrentUser(loadedUser);
       setCartItems(loadedCart);
       setOrders(loadedOrders);
@@ -381,7 +520,7 @@ export function App() {
     [cartItems]
   );
 
-  const openArt = (art: ArtItem) => {
+  const openArt = (art: ArtItemWithMobileMedia) => {
     setSelectedArt(art);
     setMediaIndex(0);
   };
@@ -498,17 +637,17 @@ export function App() {
     const updatedCart = exists
       ? cartItems
       : [
-          ...cartItems,
-          {
-            artId: art.id,
-            title: art.title,
-            price: art.price,
-            priceValue: art.priceValue,
-            cover: art.cover,
-            measures: art.measures,
-            quantity: 1,
-          },
-        ];
+        ...cartItems,
+        {
+          artId: art.id,
+          title: art.title,
+          price: art.price,
+          priceValue: art.priceValue,
+          cover: art.cover,
+          measures: art.measures,
+          quantity: 1,
+        },
+      ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -534,9 +673,13 @@ export function App() {
 
   const handleConfirmOrderPayment = async (orderId: string) => {
     if (!currentUser) return;
-    const result = await db.markOrderAsPaid(currentUser.id, orderId, arts);
+    const result = await db.markOrderAsPaid(
+      currentUser.id,
+      orderId,
+      arts as ArtItem[]
+    );
     setOrders(result.orders);
-    setArts(result.arts);
+    setArts(result.arts as ArtItemWithMobileMedia[]);
     const paidIds = new Set(
       result.orders
         .find((o) => o.id === orderId)
@@ -551,9 +694,13 @@ export function App() {
 
   const handleDeleteOrder = async (orderId: string) => {
     if (!currentUser) return;
-    const result = await db.deleteOrder(currentUser.id, orderId, arts);
+    const result = await db.deleteOrder(
+      currentUser.id,
+      orderId,
+      arts as ArtItem[]
+    );
     setOrders(result.orders);
-    setArts(result.arts);
+    setArts(result.arts as ArtItemWithMobileMedia[]);
   };
 
   const handleToggleLike = async (artId: number) => {
@@ -692,10 +839,10 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-        id: currentUser.id,
-        name: currentUser.fullName,
-        avatarUrl: currentUser.avatarUrl,
-      }
+      id: currentUser.id,
+      name: currentUser.fullName,
+      avatarUrl: currentUser.avatarUrl,
+    }
     : null;
 
   return (
@@ -828,9 +975,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "gallery" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -841,9 +987,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "atelier" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -904,9 +1049,8 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${
-                            isAvailable ? "status-available" : "status-sold"
-                          }`}
+                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
+                            }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -932,9 +1076,8 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${
-                                isInCart ? "in-cart" : ""
-                              }`}
+                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
+                                }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -955,9 +1098,8 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${
-                              isLiked ? "liked" : ""
-                            } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${isLiked ? "liked" : ""
+                              } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
@@ -1011,7 +1153,6 @@ export function App() {
           )}
         </main>
 
-        {/* Lateral fixa para telas acima de 768px */}
         <aside className="sidebar-panel" aria-label="Sobre o artista">
           <div className="artist-profile">
             <img
@@ -1102,7 +1243,6 @@ export function App() {
         </div>
       </footer>
 
-      {/* Ícone flutuante apenas para celulares (<= 768px) */}
       <button
         type="button"
         className="floating-artist-btn"
@@ -1117,7 +1257,6 @@ export function App() {
         />
       </button>
 
-      {/* Modal com as informações da apresentação */}
       {artistInfoOpen && (
         <div
           className="shop-modal-backdrop"
@@ -1295,7 +1434,7 @@ export function App() {
               <video
                 key={currentMedia.src}
                 className="lightbox-media"
-                src={currentMedia.src}
+                src={resolveVideoSrc(currentMedia, isMobileViewport)}
                 controls
                 autoPlay
                 playsInline
@@ -1325,7 +1464,11 @@ export function App() {
 
           <div className="lightbox-counter">
             {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
-            {currentMedia.type === "video" ? " (Vídeo)" : ""}
+            {currentMedia.type === "video"
+              ? isMobileViewport && currentMedia.mobileSrc
+                ? " (Vídeo • Mobile)"
+                : " (Vídeo)"
+              : ""}
           </div>
         </div>
       )}
