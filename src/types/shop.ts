@@ -22,55 +22,67 @@ export interface ArtItem {
   media: ArtMedia[];
 }
 
-export interface UserAccount {
-  id: string;
-  fullName: string;
-  email: string; // <-- adicione esta linha se estiver faltando
-  phone: string;
-  avatarUrl?: string;
-  address?: {
-    cep?: string;
-    street?: string;
-    number?: string;
-    complement?: string;
-    neighborhood?: string;
-    city?: string;
-    state?: string;
-  };
+export interface UserAddress {
+  cep?: string;
+  street: string;
+  number: string;
+  complement?: string;
+  neighborhood: string;
+  city?: string;
+  state?: string;
+  cityState?: string;
 }
 
+export interface UserAccount {
+  id: string;
+  login?: string;
+  email: string;
+  fullName: string;
+  cpf?: string;
+  birthDate?: string;
+  phone: string;
+  whatsapp?: string;
+  password?: string;
+  avatarUrl?: string;
+  street?: string;
+  number?: string;
+  neighborhood?: string;
+  cityState?: string;
+  address?: UserAddress;
+}
 
 export interface UserRegistrationInput {
-  fullName: string;
+  login?: string;
   email: string;
+  fullName: string;
+  cpf?: string;
+  birthDate?: string;
   phone: string;
+  whatsapp?: string;
   password: string;
   avatarUrl?: string;
-  address: {
-    cep: string;
-    street: string;
-    number: string;
-    complement?: string;
-    neighborhood: string;
-    city: string;
-    state: string;
-  };
+  street?: string;
+  number?: string;
+  neighborhood?: string;
+  cityState?: string;
+  address?: UserAddress;
 }
 
 export interface UserProfileUpdateInput {
+  login?: string;
+  email?: string;
   fullName?: string;
+  cpf?: string;
+  birthDate?: string;
   phone?: string;
+  whatsapp?: string;
   password?: string;
   avatarUrl?: string;
-  address?: {
-    cep?: string;
-    street?: string;
-    number?: string;
-    complement?: string;
-    neighborhood?: string;
-    city?: string;
-    state?: string;
-  };
+  street?: string;
+  number?: string;
+  neighborhood?: string;
+  cityState?: string;
+  address?: Partial<UserAddress>;
 }
 
 export interface CartItem {
