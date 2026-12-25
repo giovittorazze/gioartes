@@ -352,12 +352,27 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       },
     ],
   },
+  {
+    id: 13,
+    title: "Mandala - Arcanjo Miguel",
+    category: "mandalas",
+    measures: "60x60cm x 3mm",
+    description:
+      "Símbolo de proteção, coragem e direção espiritual, esta mandala irradia firmeza e equilíbrio para o espaço. O Arcanjo Miguel representa a defesa das energias, o discernimento nos caminhos e a força serena que afasta o que não soma. Uma obra criada para ancorar paz, firmeza e proteção no ambiente.",
+    price: "R$ 600,00",
+    priceValue: 600,
+    status: "vendida",
+    cover: assetUrl("/artes/arcanjo_miguel.JPEG"),
+    media: [
+      { type: "image", src: assetUrl("/artes/arcanjo_miguel.JPEG") },
+    ],
+  },
 ];
 
 const initialAtelierPosts: AtelierPost[] = [
   {
     id: "1",
-    title: "Novo desenho do nosso amado Chico Xavier",
+    title: "Novo desenho em andamento do nosso amado Chico Xavier",
     description:
       "Comecei esta nova obra, do nosso amado Chico Xavier, e estou muito animado com o processo. Cada traço é feito com muito carinho e dedicação, buscando capturar a essência do espírito de Chico Xavier. Em breve mais detalhes e imagens do progresso desta obra incrível. Fiquem ligados para acompanhar cada etapa deste trabalho especial.",
     publishedAt: "24/12/2026",
