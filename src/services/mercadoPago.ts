@@ -2,22 +2,53 @@ import { loadMercadoPago } from "@mercadopago/sdk-js";
 import type { InstallmentOption } from "../types/shop";
 import { supabase } from "./supabaseClient";
 
-const PUBLIC_KEY = import.meta.env.VITE_MP_PUBLIC_KEY as string;
-
 let mpInstancePromise: Promise<any> | null = null;
 
+function getCleanPublicKey(): string {
+  const raw = import.meta.env.VITE_MP_PUBLIC_KEY;
+  return typeof raw === "string" ? raw.trim().replace(/^["']+|["']+$/g, "") : "";
+}
+
+function extractMpError(error: any): string {
+  if (!error) return "Erro desconhecido do Mercado Pago.";
+  if (typeof error === "string") return error;
+  if (error?.message) return error.message;
+  if (error?.error) return error.error;
+
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return "Erro desconhecido do Mercado Pago.";
+  }
+}
+
 export async function getMercadoPagoInstance() {
-  if (!PUBLIC_KEY) {
+  const publicKey = getCleanPublicKey();
+
+  if (!publicKey) {
     throw new Error("Defina VITE_MP_PUBLIC_KEY no arquivo .env");
   }
+
   if (!mpInstancePromise) {
     mpInstancePromise = (async () => {
-      await loadMercadoPago();
-      return new (window as any).MercadoPago(PUBLIC_KEY, {
-        locale: "pt-BR",
-      });
+      try {
+        await loadMercadoPago();
+
+        const MercadoPagoCtor = (window as any).MercadoPago;
+        if (!MercadoPagoCtor) {
+          throw new Error("SDK do Mercado Pago não foi carregado.");
+        }
+
+        return new MercadoPagoCtor(publicKey, {
+          locale: "pt-BR",
+        });
+      } catch (err) {
+        mpInstancePromise = null;
+        throw err;
+      }
     })();
   }
+
   return mpInstancePromise;
 }
 
@@ -30,36 +61,46 @@ export async function fetchCardInstallments(
   options: InstallmentOption[];
 }> {
   const cleanDigits = cardNumber.replace(/\D/g, "");
+
   if (cleanDigits.length < 6) {
     return { paymentMethodId: "", issuerId: "", options: [] };
   }
 
   const bin = cleanDigits.slice(0, 6);
   const mp = await getMercadoPagoInstance();
-  const response = await mp.getInstallments({
-    amount: String(amount.toFixed(2)),
-    bin,
-  });
 
-  if (!Array.isArray(response) || response.length === 0) {
-    return { paymentMethodId: "", issuerId: "", options: [] };
+  try {
+    const response = await mp.getInstallments({
+      amount: String(
+        Number.isFinite(amount) && amount > 0 ? amount.toFixed(2) : "1.00"
+      ),
+      bin,
+    });
+
+    if (!Array.isArray(response) || response.length === 0) {
+      return { paymentMethodId: "", issuerId: "", options: [] };
+    }
+
+    const first = response[0];
+
+    const options: InstallmentOption[] = (first.payer_costs ?? []).map(
+      (cost: any) => ({
+        installments: cost.installments,
+        installmentValue: cost.installment_amount,
+        totalValue: cost.total_amount,
+        recommendedMessage: cost.recommended_message,
+      })
+    );
+
+    return {
+      paymentMethodId: first.payment_method_id || "",
+      issuerId: first.issuer?.id ? String(first.issuer.id) : "",
+      options,
+    };
+  } catch (error) {
+    console.error("Erro ao consultar parcelas:", error);
+    throw new Error(`Erro ao buscar parcelas: ${extractMpError(error)}`);
   }
-
-  const first = response[0];
-  const options: InstallmentOption[] = (first.payer_costs ?? []).map(
-    (cost: any) => ({
-      installments: cost.installments,
-      installmentValue: cost.installment_amount,
-      totalValue: cost.total_amount,
-      recommendedMessage: cost.recommended_message,
-    })
-  );
-
-  return {
-    paymentMethodId: first.payment_method_id,
-    issuerId: first.issuer?.id ? String(first.issuer.id) : "",
-    options,
-  };
 }
 
 export async function createCardToken(params: {
@@ -71,24 +112,38 @@ export async function createCardToken(params: {
   cpf: string;
 }): Promise<string> {
   const mp = await getMercadoPagoInstance();
-  const tokenResponse = await mp.createCardToken({
-    cardNumber: params.cardNumber.replace(/\D/g, ""),
-    cardholderName: params.cardholderName.trim(),
-    cardExpirationMonth: params.expirationMonth.padStart(2, "0"),
-    cardExpirationYear:
-      params.expirationYear.length === 2
-        ? `20${params.expirationYear}`
-        : params.expirationYear,
-    securityCode: params.securityCode.replace(/\D/g, ""),
-    identificationType: "CPF",
-    identificationNumber: params.cpf.replace(/\D/g, ""),
-  });
 
-  if (!tokenResponse?.id) {
-    throw new Error("Não foi possível validar os dados do cartão.");
+  const cleanCardNumber = params.cardNumber.replace(/\D/g, "");
+  const cleanSecurityCode = params.securityCode.replace(/\D/g, "");
+  const cleanCpf = params.cpf.replace(/\D/g, "");
+  const cardholderName = params.cardholderName.trim();
+
+  const expirationMonth = params.expirationMonth
+    .replace(/\D/g, "")
+    .padStart(2, "0");
+  const rawYear = params.expirationYear.replace(/\D/g, "");
+  const expirationYear = rawYear.length === 2 ? `20${rawYear}` : rawYear;
+
+  try {
+    const tokenResponse = await mp.createCardToken({
+      cardNumber: cleanCardNumber,
+      cardholderName,
+      cardExpirationMonth: expirationMonth,
+      cardExpirationYear: expirationYear,
+      securityCode: cleanSecurityCode,
+      identificationType: "CPF",
+      identificationNumber: cleanCpf,
+    });
+
+    if (!tokenResponse?.id) {
+      throw new Error("Não foi possível gerar o token do cartão.");
+    }
+
+    return tokenResponse.id;
+  } catch (error) {
+    console.error("Erro ao gerar token do cartão:", error);
+    throw new Error(`Erro ao tokenizar cartão: ${extractMpError(error)}`);
   }
-
-  return tokenResponse.id;
 }
 
 export async function processCreditCardPayment(payload: {
@@ -96,7 +151,7 @@ export async function processCreditCardPayment(payload: {
   token: string;
   transactionAmount: number;
   installments: number;
-  paymentMethodId: string;
+  paymentMethodId?: string;
   issuerId?: string;
   description: string;
   payer: {
@@ -105,12 +160,21 @@ export async function processCreditCardPayment(payload: {
     firstName?: string;
   };
 }) {
+  const cleanPaymentMethodId = (payload.paymentMethodId || "").trim();
+
   const { data, error } = await supabase.functions.invoke("create-mp-payment", {
-    body: payload,
+    body: {
+      ...payload,
+      ...(cleanPaymentMethodId ? { paymentMethodId: cleanPaymentMethodId } : {}),
+    },
   });
 
   if (error) {
-    return { ok: false, message: error.message || "Falha ao chamar o servidor." };
+    console.error("Erro ao chamar create-mp-payment:", error);
+    return {
+      ok: false,
+      message: error.message || "Falha ao chamar o servidor.",
+    };
   }
 
   return data as {

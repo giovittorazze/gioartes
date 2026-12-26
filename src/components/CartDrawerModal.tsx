@@ -8,7 +8,7 @@ import type {
   ShippingOption,
   UserAccount,
 } from "../types/shop";
-import { CreditCardForm } from "./CreditCardForm";
+import CreditCardForm from "./CreditCardForm";
 
 interface CartDrawerModalProps {
   isOpen: boolean;
@@ -79,6 +79,7 @@ export function CartDrawerModal({
     if (!completedOrder?.pixPayload || step !== "pix") return;
 
     let active = true;
+
     QRCode.toDataURL(completedOrder.pixPayload, {
       width: 240,
       margin: 2,
@@ -105,8 +106,10 @@ export function CartDrawerModal({
     (sum, item) => sum + item.priceValue * item.quantity,
     0
   );
+
   const shippingValue =
     shippingOption === "uberaba" ? UBERABA_SHIPPING_FEE : 0;
+
   const totalWithShipping = subtotalValue + shippingValue;
 
   const handleGoToShipping = () => {
@@ -144,7 +147,9 @@ export function CartDrawerModal({
     installmentValue: number
   ) => {
     if (!completedOrder) return;
+
     setCardResult({ paymentId, installments, installmentValue });
+
     if (onCardPaymentSuccess) {
       await onCardPaymentSuccess(
         completedOrder.id,
@@ -153,6 +158,7 @@ export function CartDrawerModal({
         installmentValue
       );
     }
+
     setStep("card_success");
   };
 
@@ -232,20 +238,9 @@ export function CartDrawerModal({
           </div>
         ) : step === "card" && completedOrder && currentUser ? (
           <div className="shipping-step-box">
-            <div className="pix-summary-box" style={{ marginBottom: "12px" }}>
-              <div className="pix-summary-row">
-                <span>Pedido:</span>
-                <strong>{completedOrder.id}</strong>
-              </div>
-              <div className="pix-summary-row pix-summary-total">
-                <span>Total a pagar:</span>
-                <strong>{formatCurrency(completedOrder.totalValue)}</strong>
-              </div>
-            </div>
-
             <CreditCardForm
-              orderId={completedOrder.id}
-              totalAmount={completedOrder.totalValue}
+              orderId={String(completedOrder.id)}
+              totalAmount={Number(completedOrder.totalValue)}
               currentUser={currentUser}
               onSuccess={handleCardSuccess}
               onBack={async () => {

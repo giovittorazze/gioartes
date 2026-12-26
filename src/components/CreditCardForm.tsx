@@ -1,332 +1,488 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import {
   createCardToken,
   fetchCardInstallments,
   processCreditCardPayment,
 } from "../services/mercadoPago";
-import type { InstallmentOption, UserAccount } from "../types/shop";
+import type { InstallmentOption } from "../types/shop";
 
-interface CreditCardPaymentResponse {
-  ok?: boolean;
-  paymentId?: string;
-  status?: "approved" | "in_process" | "rejected" | string;
-  statusDetail?: string;
-  message?: string;
-}
-
-interface CreditCardFormProps {
+type CreditCardFormProps = {
   orderId: string;
   totalAmount: number;
-  currentUser: UserAccount;
+  currentUser: {
+    email?: string;
+    first_name?: string;
+    firstName?: string;
+    name?: string;
+    cpf?: string;
+  } | null;
   onSuccess: (
     paymentId: string,
     installments: number,
     installmentValue: number
-  ) => void | Promise<void>;
-  onBack: () => void | Promise<void>;
+  ) => Promise<void> | void;
+  onBack: () => Promise<void> | void;
+};
+
+function getPayerEmail(currentUser: CreditCardFormProps["currentUser"]) {
+  const email = (currentUser?.email || "").trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ? email
+    : "comprador.teste@gmail.com";
 }
 
-const FALLBACK_PAYER_EMAIL = "comprador.teste@gmail.com";
-
-function resolveValidEmail(email?: string): string {
-  const cleaned = (email || "").trim();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)
-    ? cleaned
-    : FALLBACK_PAYER_EMAIL;
+function getPayerName(currentUser: CreditCardFormProps["currentUser"]) {
+  return (
+    currentUser?.first_name ||
+    currentUser?.firstName ||
+    currentUser?.name ||
+    "Cliente"
+  ).trim() || "Cliente";
 }
 
-function extractErrorMessage(err: unknown): string {
-  console.error("ERRO DETALHADO MP:", err);
-
-  if (Array.isArray(err)) {
-    const msgs = err
-      .map((item) => {
-        if (typeof item === "string") return item;
-        if (item && typeof item === "object") {
-          const obj = item as {
-            description?: string;
-            message?: string;
-            code?: string;
-          };
-          return (
-            obj.description || obj.message || obj.code || JSON.stringify(obj)
-          );
-        }
-        return String(item);
-      })
-      .filter(Boolean);
-    if (msgs.length > 0) return msgs.join(" | ");
-  }
-
-  if (err instanceof Error && err.message) {
-    return err.message;
-  }
-
-  if (typeof err === "object" && err !== null) {
-    const maybeObj = err as {
-      message?: string;
-      description?: string;
-      cause?: Array<{ description?: string; message?: string }>;
-    };
-    if (Array.isArray(maybeObj.cause) && maybeObj.cause.length > 0) {
-      const details = maybeObj.cause
-        .map((c) => c.description || c.message)
-        .filter(Boolean)
-        .join(" | ");
-      if (details) return details;
-    }
-    if (maybeObj.description) return maybeObj.description;
-    if (maybeObj.message) return maybeObj.message;
-    try {
-      return JSON.stringify(err);
-    } catch {
-      return "Erro ao processar o cartão.";
-    }
-  }
-
-  return "Erro ao processar o cartão.";
+function formatCardNumber(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 19);
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ").trim();
 }
 
-export function CreditCardForm({
+function formatExpiry(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
+function formatCpf(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 11);
+  return digits
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+}
+
+export default function CreditCardForm({
   orderId,
   totalAmount,
   currentUser,
   onSuccess,
   onBack,
 }: CreditCardFormProps) {
+  const numericAmount = Number(totalAmount);
+
   const [cardNumber, setCardNumber] = useState("");
-  const [cardholderName, setCardholderName] = useState("");
-  const [expiration, setExpiration] = useState("");
+  const [expiry, setExpiry] = useState("");
   const [securityCode, setSecurityCode] = useState("");
-  const [cpf, setCpf] = useState(currentUser.cpf ?? "");
-  const [installments, setInstallments] = useState(1);
+  const [cardholderName, setCardholderName] = useState(
+    currentUser?.name || currentUser?.first_name || currentUser?.firstName || ""
+  );
+  const [cpf, setCpf] = useState(
+    currentUser?.cpf ? formatCpf(currentUser.cpf) : ""
+  );
+  const [payerEmail, setPayerEmail] = useState(getPayerEmail(currentUser));
 
   const [paymentMethodId, setPaymentMethodId] = useState("");
   const [issuerId, setIssuerId] = useState("");
-  const [options, setOptions] = useState<InstallmentOption[]>([]);
+  const [installmentOptions, setInstallmentOptions] = useState<
+    InstallmentOption[]
+  >([]);
+  const [selectedInstallments, setSelectedInstallments] = useState<number>(1);
+
   const [loadingInstallments, setLoadingInstallments] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const digits = cardNumber.replace(/\D/g, "");
-    if (digits.length < 6) {
+    setPayerEmail(getPayerEmail(currentUser));
+  }, [currentUser]);
+
+  useEffect(() => {
+    const cleanDigits = cardNumber.replace(/\D/g, "");
+    if (cleanDigits.length < 6) {
       setPaymentMethodId("");
       setIssuerId("");
-      setOptions([]);
-      setLoadingInstallments(false);
+      setInstallmentOptions([]);
+      setSelectedInstallments(1);
       return;
     }
 
-    setError(null);
-    setLoadingInstallments(true);
+    let cancelled = false;
 
-    const timer = setTimeout(async () => {
+    async function loadInstallments() {
       try {
-        const result = await fetchCardInstallments(digits, totalAmount);
+        setLoadingInstallments(true);
+        const result = await fetchCardInstallments(cardNumber, numericAmount);
+        if (cancelled) return;
+
         setPaymentMethodId(result.paymentMethodId);
         setIssuerId(result.issuerId);
-        setOptions(result.options);
+        setInstallmentOptions(result.options);
+
         if (result.options.length > 0) {
-          setInstallments(result.options[0].installments);
-        } else {
-          setInstallments(1);
-        }
-        if (!result.paymentMethodId) {
-          setError(
-            "Bandeira não identificada para este número de cartão. Verifique a chave pública do Mercado Pago ou teste outro cartão."
+          setSelectedInstallments((prev) =>
+            result.options.some((opt) => opt.installments === prev)
+              ? prev
+              : result.options[0].installments
           );
+        } else {
+          setSelectedInstallments(1);
         }
-      } catch (err) {
-        setPaymentMethodId("");
-        setIssuerId("");
-        setOptions([]);
-        setError(extractErrorMessage(err));
+      } catch {
+        if (!cancelled) {
+          setPaymentMethodId("");
+          setIssuerId("");
+          setInstallmentOptions([]);
+          setSelectedInstallments(1);
+        }
       } finally {
-        setLoadingInstallments(false);
+        if (!cancelled) {
+          setLoadingInstallments(false);
+        }
       }
-    }, 400);
+    }
 
-    return () => clearTimeout(timer);
-  }, [cardNumber, totalAmount]);
+    loadInstallments();
 
-  const handleSubmit = async (e: FormEvent) => {
+    return () => {
+      cancelled = true;
+    };
+  }, [cardNumber, numericAmount]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setMessage("");
 
-    const [expMonth = "", expYear = ""] = expiration.split("/");
-    if (!expMonth || !expYear) {
-      setError("Informe a validade no formato MM/AA.");
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setMessage("Valor do pedido inválido.");
       return;
     }
 
-    if (!paymentMethodId) {
-      setError("Não foi possível identificar a bandeira do cartão.");
+    const cleanCardNumber = cardNumber.replace(/\D/g, "");
+    const cleanExpiry = expiry.replace(/\D/g, "");
+    const expirationMonth = cleanExpiry.slice(0, 2);
+    const expirationYear = cleanExpiry.slice(2, 4);
+    const cleanCvv = securityCode.replace(/\D/g, "");
+    const cleanCpf = cpf.replace(/\D/g, "");
+    const cleanName = cardholderName.trim() || getPayerName(currentUser);
+
+    if (cleanCardNumber.length < 13) {
+      setMessage("Informe um número de cartão válido.");
+      return;
+    }
+
+    if (expirationMonth.length !== 2 || expirationYear.length < 2) {
+      setMessage("Informe a data de vencimento (MM/AA).");
+      return;
+    }
+
+    if (cleanCvv.length < 3) {
+      setMessage("Informe o código de segurança (CVV).");
+      return;
+    }
+
+    if (!cleanName) {
+      setMessage("Informe o nome do titular como aparece no cartão.");
+      return;
+    }
+
+    if (cleanCpf.length !== 11) {
+      setMessage("Informe um CPF válido com 11 dígitos.");
       return;
     }
 
     try {
-      setLoading(true);
+      setSubmitting(true);
+
       const token = await createCardToken({
-        cardNumber,
-        cardholderName,
-        expirationMonth: expMonth.trim(),
-        expirationYear: expYear.trim(),
-        securityCode,
-        cpf,
+        cardNumber: cleanCardNumber,
+        cardholderName: cleanName,
+        expirationMonth,
+        expirationYear,
+        securityCode: cleanCvv,
+        cpf: cleanCpf,
       });
 
-      const response = (await processCreditCardPayment({
+      const response = await processCreditCardPayment({
         orderId,
         token,
-        transactionAmount: totalAmount,
-        installments,
-        paymentMethodId,
-        issuerId,
-        description: `Pedido ${orderId} - GioArtes`,
+        transactionAmount: numericAmount,
+        installments: Number(selectedInstallments || 1),
+        ...(paymentMethodId ? { paymentMethodId } : {}),
+        ...(issuerId ? { issuerId } : {}),
+        description: `Pedido ${orderId}`,
         payer: {
-          email: resolveValidEmail(currentUser.email),
-          cpf,
-          firstName: currentUser.fullName.split(" ")[0],
+          email: payerEmail.trim() || getPayerEmail(currentUser),
+          cpf: cleanCpf,
+          firstName: cleanName,
         },
-      })) as CreditCardPaymentResponse;
+      });
 
       if (!response?.ok) {
-        setError(response?.message || "Pagamento recusado.");
-        return;
+        throw new Error(response?.message || "Pagamento não aprovado.");
       }
 
-      if (response.status === "approved") {
-        const selected = options.find((o) => o.installments === installments);
-        await onSuccess(
-          response.paymentId || "",
-          installments,
-          selected?.installmentValue ?? totalAmount / installments
-        );
-      } else {
-        setError(
-          `Pagamento com status: ${response.status ?? "desconhecido"} (${response.statusDetail || "verifique os dados"}).`
-        );
-      }
-    } catch (err) {
-      setError(extractErrorMessage(err));
+      const finalInstallments = Number(
+        (response as any).installments || selectedInstallments || 1
+      );
+      const installmentValue = numericAmount / finalInstallments;
+
+      const paymentId = String((response as any).paymentId || "");
+
+      await onSuccess(
+        paymentId,
+        finalInstallments,
+        installmentValue
+      );
+
+    } catch (err: any) {
+      console.error("Erro no pagamento com cartão:", err);
+      setMessage(err?.message || "Erro ao processar pagamento.");
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="account-form">
-      {error && (
-        <div className="form-feedback form-feedback-error" role="alert">
-          {error}
+    <form className="credit-card-modal" onSubmit={handleSubmit}>
+      <div className="pix-summary-box" style={{ marginBottom: 12 }}>
+        <div className="pix-summary-row">
+          <span>Pedido:</span>
+          <strong>{orderId}</strong>
+        </div>
+
+        <div className="pix-summary-row pix-summary-total">
+          <span>Total a pagar:</span>
+          <strong>R$ {numericAmount.toFixed(2)}</strong>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div>
+          <label
+            htmlFor="mp-card-number"
+            style={{ display: "block", fontSize: 13, marginBottom: 4 }}
+          >
+            Número do cartão
+          </label>
+          <input
+            id="mp-card-number"
+            type="text"
+            inputMode="numeric"
+            autoComplete="cc-number"
+            placeholder="0000 0000 0000 0000"
+            value={cardNumber}
+            onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+            disabled={submitting}
+            style={{
+              width: "100%",
+              padding: "10px 12px",
+              borderRadius: 8,
+              border: "1px solid #ccc",
+            }}
+          />
+        </div>
+
+        <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ flex: 1 }}>
+            <label
+              htmlFor="mp-card-expiry"
+              style={{ display: "block", fontSize: 13, marginBottom: 4 }}
+            >
+              Validade (MM/AA)
+            </label>
+            <input
+              id="mp-card-expiry"
+              type="text"
+              inputMode="numeric"
+              autoComplete="cc-exp"
+              placeholder="MM/AA"
+              value={expiry}
+              onChange={(e) => setExpiry(formatExpiry(e.target.value))}
+              disabled={submitting}
+              style={{
+                width: "100%",
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: "1px solid #ccc",
+              }}
+            />
+          </div>
+
+          <div style={{ flex: 1 }}>
+            <label
+              htmlFor="mp-card-cvv"
+              style={{ display: "block", fontSize: 13, marginBottom: 4 }}
+            >
+              Código de segurança
+            </label>
+            <input
+              id="mp-card-cvv"
+              type="text"
+              inputMode="numeric"
+              autoComplete="cc-csc"
+              placeholder="CVV"
+              maxLength={4}
+              value={securityCode}
+              onChange={(e) =>
+                setSecurityCode(e.target.value.replace(/\D/g, "").slice(0, 4))
+              }
+              disabled={submitting}
+              style={{
+                width: "100%",
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: "1px solid #ccc",
+              }}
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="mp-card-holder"
+            style={{ display: "block", fontSize: 13, marginBottom: 4 }}
+          >
+            Nome do titular como aparece no cartão
+          </label>
+          <input
+            id="mp-card-holder"
+            type="text"
+            autoComplete="cc-name"
+            placeholder="APRO"
+            value={cardholderName}
+            onChange={(e) => setCardholderName(e.target.value)}
+            disabled={submitting}
+            style={{
+              width: "100%",
+              padding: "10px 12px",
+              borderRadius: 8,
+              border: "1px solid #ccc",
+            }}
+          />
+        </div>
+
+        <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ flex: 1 }}>
+            <label
+              htmlFor="mp-card-cpf"
+              style={{ display: "block", fontSize: 13, marginBottom: 4 }}
+            >
+              CPF do titular
+            </label>
+            <input
+              id="mp-card-cpf"
+              type="text"
+              inputMode="numeric"
+              placeholder="000.000.000-00"
+              value={cpf}
+              onChange={(e) => setCpf(formatCpf(e.target.value))}
+              disabled={submitting}
+              style={{
+                width: "100%",
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: "1px solid #ccc",
+              }}
+            />
+          </div>
+
+          <div style={{ flex: 1 }}>
+            <label
+              htmlFor="mp-card-installments"
+              style={{ display: "block", fontSize: 13, marginBottom: 4 }}
+            >
+              Parcelamento
+            </label>
+            <select
+              id="mp-card-installments"
+              value={selectedInstallments}
+              onChange={(e) => setSelectedInstallments(Number(e.target.value))}
+              disabled={submitting || loadingInstallments}
+              style={{
+                width: "100%",
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: "1px solid #ccc",
+                background: "#fff",
+              }}
+            >
+              {installmentOptions.length > 0 ? (
+                installmentOptions.map((opt) => (
+                  <option key={opt.installments} value={opt.installments}>
+                    {opt.recommendedMessage ||
+                      `${opt.installments}x de R$ ${Number(
+                        opt.installmentValue
+                      ).toFixed(2)}`}
+                  </option>
+                ))
+              ) : (
+                <option value={1}>1x à vista</option>
+              )}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {submitting && (
+        <div
+          style={{
+            background: "#eef6ff",
+            color: "#175cd3",
+            padding: 10,
+            borderRadius: 8,
+            marginTop: 12,
+            fontSize: 13,
+          }}
+        >
+          Processando pagamento...
         </div>
       )}
 
-      <label className="form-field">
-        <span>Número do cartão *</span>
-        <input
-          type="text"
-          required
-          inputMode="numeric"
-          placeholder="0000 0000 0000 0000"
-          value={cardNumber}
-          onChange={(e) => setCardNumber(e.target.value)}
-        />
-      </label>
-
-      <label className="form-field">
-        <span>Nome impresso no cartão *</span>
-        <input
-          type="text"
-          required
-          placeholder="Ex.: APRO"
-          value={cardholderName}
-          onChange={(e) => setCardholderName(e.target.value.toUpperCase())}
-        />
-      </label>
-
-      <div className="form-row-2">
-        <label className="form-field">
-          <span>Validade (MM/AA) *</span>
-          <input
-            type="text"
-            required
-            placeholder="11/30"
-            maxLength={5}
-            value={expiration}
-            onChange={(e) => setExpiration(e.target.value)}
-          />
-        </label>
-
-        <label className="form-field">
-          <span>CVV *</span>
-          <input
-            type="text"
-            required
-            inputMode="numeric"
-            maxLength={4}
-            placeholder="123"
-            value={securityCode}
-            onChange={(e) => setSecurityCode(e.target.value)}
-          />
-        </label>
-      </div>
-
-      <label className="form-field">
-        <span>CPF do titular *</span>
-        <input
-          type="text"
-          required
-          placeholder="12345678909"
-          value={cpf}
-          onChange={(e) => setCpf(e.target.value)}
-        />
-      </label>
-
-      {loadingInstallments && (
-        <span style={{ fontSize: "0.85rem" }}>
-          Consultando parcelas e bandeira...
-        </span>
+      {!!message && (
+        <div
+          style={{
+            background: "#fff6df",
+            color: "#8a5a00",
+            padding: 10,
+            borderRadius: 8,
+            marginTop: 12,
+            fontSize: 13,
+          }}
+        >
+          {message}
+        </div>
       )}
 
-      {options.length > 0 && (
-        <label className="form-field">
-          <span>Parcelamento *</span>
-          <select
-            value={installments}
-            onChange={(e) => setInstallments(Number(e.target.value))}
-            style={{
-              padding: "8px 10px",
-              borderRadius: "8px",
-              border: "1px solid var(--border-subtle)",
-              fontSize: "0.88rem",
-            }}
-          >
-            {options.map((opt) => (
-              <option key={opt.installments} value={opt.installments}>
-                {opt.recommendedMessage}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      <div className="shipping-actions-row">
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button
           type="button"
-          className="secondary-back-btn"
-          onClick={onBack}
-          disabled={loading}
+          onClick={() => onBack()}
+          disabled={submitting}
+          style={{
+            flex: 1,
+            padding: "12px 16px",
+            borderRadius: 8,
+            border: "1px solid #ccc",
+            background: "#fff",
+            cursor: "pointer",
+          }}
         >
           Voltar
         </button>
+
         <button
           type="submit"
-          className="primary-submit-btn"
-          disabled={loading || loadingInstallments}
+          disabled={submitting}
+          style={{
+            flex: 2,
+            padding: "12px 16px",
+            borderRadius: 8,
+            border: "none",
+            background: "#009ee3",
+            color: "#fff",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
         >
-          {loading ? "Processando..." : "Pagar com cartão"}
+          {submitting ? "A processar..." : "Pagar"}
         </button>
       </div>
     </form>
