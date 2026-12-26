@@ -177,11 +177,31 @@ export async function processCreditCardPayment(payload: {
     };
   }
 
-  return data as {
-    ok: boolean;
+  const mpResult = data as {
+    ok?: boolean;
     paymentId?: string;
-    status?: "approved" | "in_process" | "rejected";
+    status?: "approved" | "in_process" | "rejected" | string;
     statusDetail?: string;
     message?: string;
+  };
+
+  if (!mpResult?.ok || mpResult.status !== "approved") {
+    const detail = mpResult?.statusDetail ? ` (${mpResult.statusDetail})` : "";
+    return {
+      ok: false,
+      paymentId: mpResult?.paymentId,
+      status: mpResult?.status,
+      statusDetail: mpResult?.statusDetail,
+      message:
+        mpResult?.message ||
+        (mpResult?.status === "in_process"
+          ? `Pagamento em análise${detail}.`
+          : `Pagamento não aprovado pelo Mercado Pago${detail}.`),
+    };
+  }
+
+  return {
+    ...mpResult,
+    ok: true,
   };
 }
