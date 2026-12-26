@@ -215,8 +215,10 @@ export default function CreditCardForm({
         },
       });
 
-      if (!response?.ok) {
-        throw new Error(response?.message || "Pagamento não aprovado.");
+      if (!response?.ok || (response as any)?.status !== "approved") {
+        throw new Error(
+          response?.message || "Pagamento não aprovado pelo Mercado Pago."
+        );
       }
 
       const finalInstallments = Number(
@@ -231,7 +233,6 @@ export default function CreditCardForm({
         finalInstallments,
         installmentValue
       );
-
     } catch (err: any) {
       console.error("Erro no pagamento com cartão:", err);
       setMessage(err?.message || "Erro ao processar pagamento.");

@@ -6,7 +6,7 @@ let mpInstancePromise: Promise<any> | null = null;
 
 function getCleanPublicKey(): string {
   const raw = import.meta.env.VITE_MP_PUBLIC_KEY;
-  return typeof raw === "string" ? raw.trim().replace(/^["']+|["']+$/g, "") : "";
+  return typeof raw === "string" ? raw.trim().replace(/^["']+|["']+\$/g, "") : "";
 }
 
 function extractMpError(error: any): string {
@@ -20,6 +20,55 @@ function extractMpError(error: any): string {
   } catch {
     return "Erro desconhecido do Mercado Pago.";
   }
+}
+
+export function formatRejectionMessage(
+  status?: string,
+  statusDetail?: string,
+  fallbackMessage?: string
+): string {
+  if (status === "in_process") {
+    return "Pagamento em análise pelo Mercado Pago. Aguarde a confirmação antes de concluir o pedido.";
+  }
+
+  const messagesByDetail: Record<string, string> = {
+    cc_rejected_high_risk:
+      "Pagamento recusado pelos controlos de segurança do Mercado Pago. Tente outro cartão ou outro meio de pagamento.",
+    cc_rejected_bad_filled_card_number:
+      "Número do cartão inválido. Confira os dígitos e tente novamente.",
+    cc_rejected_bad_filled_date:
+      "Data de validade inválida. Confira o mês e o ano e tente novamente.",
+    cc_rejected_bad_filled_security_code:
+      "Código de segurança (CVV) inválido. Confira o código e tente novamente.",
+    cc_rejected_bad_filled_other:
+      "Alguns dados do cartão estão incorretos. Revise as informações e tente novamente.",
+    cc_rejected_insufficient_amount:
+      "Saldo ou limite insuficiente no cartão. Tente outro cartão ou outra forma de pagamento.",
+    cc_rejected_call_for_authorize:
+      "O emissor do cartão exige autorização prévia. Contacte o banco ou use outro cartão.",
+    cc_rejected_card_disabled:
+      "Este cartão está inativo ou bloqueado. Contacte o banco ou utilize outro cartão.",
+    cc_rejected_duplicated_payment:
+      "Já existe uma tentativa recente para este pedido. Aguarde alguns instantes ou verifique os seus pedidos.",
+    cc_rejected_max_attempts:
+      "Limite de tentativas atingido para este cartão. Tente novamente mais tarde ou use outro cartão.",
+    cc_rejected_other_reason:
+      "O cartão não foi autorizado pelo emissor ou pelo Mercado Pago. Tente outro cartão.",
+  };
+
+  if (statusDetail && messagesByDetail[statusDetail]) {
+    return messagesByDetail[statusDetail];
+  }
+
+  if (fallbackMessage && fallbackMessage.trim()) {
+    return statusDetail
+      ? `${fallbackMessage.trim()} (${statusDetail})`
+      : fallbackMessage.trim();
+  }
+
+  return statusDetail
+    ? `Pagamento não aprovado pelo Mercado Pago (${statusDetail}).`
+    : "Pagamento não aprovado pelo Mercado Pago.";
 }
 
 export async function getMercadoPagoInstance() {
@@ -173,6 +222,7 @@ export async function processCreditCardPayment(payload: {
     console.error("Erro ao chamar create-mp-payment:", error);
     return {
       ok: false,
+      status: "error",
       message: error.message || "Falha ao chamar o servidor.",
     };
   }
@@ -182,26 +232,31 @@ export async function processCreditCardPayment(payload: {
     paymentId?: string;
     status?: "approved" | "in_process" | "rejected" | string;
     statusDetail?: string;
+    status_detail?: string;
     message?: string;
   };
 
-  if (!mpResult?.ok || mpResult.status !== "approved") {
-    const detail = mpResult?.statusDetail ? ` (${mpResult.statusDetail})` : "";
+  const resolvedStatus = mpResult?.status;
+  const resolvedDetail = mpResult?.statusDetail || mpResult?.status_detail;
+
+  if (!mpResult?.ok || resolvedStatus !== "approved") {
     return {
       ok: false,
       paymentId: mpResult?.paymentId,
-      status: mpResult?.status,
-      statusDetail: mpResult?.statusDetail,
-      message:
-        mpResult?.message ||
-        (mpResult?.status === "in_process"
-          ? `Pagamento em análise${detail}.`
-          : `Pagamento não aprovado pelo Mercado Pago${detail}.`),
+      status: resolvedStatus,
+      statusDetail: resolvedDetail,
+      message: formatRejectionMessage(
+        resolvedStatus,
+        resolvedDetail,
+        mpResult?.message
+      ),
     };
   }
 
   return {
     ...mpResult,
+    status: "approved",
+    statusDetail: resolvedDetail,
     ok: true,
   };
 }
