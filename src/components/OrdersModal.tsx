@@ -66,6 +66,10 @@ function buildOrderWhatsAppUrl(
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
+function isOrderDelivered(order: OrderRecord): boolean {
+  return order.deliveryStatus === "entregue";
+}
+
 export function OrdersModal({
   isOpen,
   currentUser,
@@ -260,61 +264,103 @@ export function OrdersModal({
             </div>
           </div>
         ) : transferDocOrder ? (
-          <div className="transfer-invoice-box" id="transfer-invoice-printable">
-            <div className="transfer-invoice-header">
-              <span className="transfer-badge">
-                TERMO DE TRANSFERÊNCIA DE POSSE
-              </span>
-              <h3>Giovanni Vittorazze — Ateliê de Arte</h3>
-              <p>Documento nº {transferDocOrder.id}</p>
+          <div className="transfer-invoice-wrapper">
+            <div
+              className="transfer-invoice-box"
+              id="transfer-invoice-printable"
+            >
+              <div className="transfer-invoice-header">
+                <span className="transfer-badge">
+                  Termo de Transferência de Posse
+                </span>
+                <h3>Giovanni Vittorazze — Ateliê de Arte</h3>
+                <div className="transfer-doc-meta">
+                  <span>
+                    <strong>Documento nº:</strong> {transferDocOrder.id}
+                  </span>
+                  <span>
+                    <strong>Emissão:</strong>{" "}
+                    {formatDateBr(
+                      transferDocOrder.paidAt || transferDocOrder.createdAt
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <div className="transfer-grid-2">
+                <div className="transfer-section">
+                  <span className="transfer-section-title">
+                    1. Cedente (Artista / Ateliê)
+                  </span>
+                  <span>
+                    <strong>Giovanni Vittorazze</strong>
+                  </span>
+                  <span>Uberaba / MG</span>
+                </div>
+
+                <div className="transfer-section">
+                  <span className="transfer-section-title">
+                    2. Adquirente (Proprietário)
+                  </span>
+                  <span>
+                    <strong>Nome:</strong> {currentUser.fullName}
+                  </span>
+                  <span>
+                    <strong>CPF:</strong>{" "}
+                    {currentUser.cpf
+                      ? formatCpf(currentUser.cpf)
+                      : "Não informado"}
+                  </span>
+                  <span>
+                    <strong>Endereço:</strong> {currentUser.street},{" "}
+                    {currentUser.number} — {currentUser.neighborhood},{" "}
+                    {currentUser.cityState}
+                  </span>
+                </div>
+              </div>
+
+              <div className="transfer-section">
+                <span className="transfer-section-title">
+                  3. Obra(s) Transferida(s)
+                </span>
+                <ul className="transfer-items-list">
+                  {(transferDocOrder.items ?? []).map((item) => (
+                    <li key={item.artId}>
+                      <strong>{item.title}</strong> ({item.measures}) —{" "}
+                      {item.price}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="transfer-section">
+                <span className="transfer-section-title">
+                  4. Liquidação e Posse
+                </span>
+                <div className="transfer-summary-row">
+                  <span>
+                    <strong>Valor total pago:</strong>{" "}
+                    {formatCurrency(getOrderTotal(transferDocOrder))}
+                  </span>
+                  <span>
+                    <strong>Situação da obra:</strong>{" "}
+                    {isOrderDelivered(transferDocOrder)
+                      ? "Entregue (obra em mãos)"
+                      : transferDocOrder.shippingOption === "uberaba"
+                        ? "Entrega em Uberaba"
+                        : "Retirada / A combinar"}
+                  </span>
+                </div>
+                <p className="transfer-declaration">
+                  Declara-se para os devidos fins que a posse da(s) obra(s)
+                  acima identificada(s) foi transferida ao adquirente após a
+                  confirmação do pagamento, preservando integralmente os
+                  direitos autorais do artista.
+                </p>
+              </div>
             </div>
 
-            <div className="transfer-section">
-              <strong>1. Cedente (Artista / Ateliê):</strong>
-              <span>Giovanni Vittorazze — Uberaba / MG</span>
-            </div>
-
-            <div className="transfer-section">
-              <strong>2. Adquirente (Novo Proprietário):</strong>
-              <span>Nome: {currentUser.fullName}</span>
-{currentUser.cpf ? formatCpf(currentUser.cpf) : "Não informado"}
-              <span>
-                Endereço: {currentUser.street}, {currentUser.number} —{" "}
-                {currentUser.neighborhood}, {currentUser.cityState}
-              </span>
-            </div>
-
-            <div className="transfer-section">
-              <strong>3. Obra(s) Transferida(s):</strong>
-              <ul className="transfer-items-list">
-                {(transferDocOrder.items ?? []).map((item) => (
-                  <li key={item.artId}>
-                    {item.title} ({item.measures}) — {item.price}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="transfer-section">
-              <strong>4. Liquidação e Posse:</strong>
-              <span>
-                Valor total pago:{" "}
-                {formatCurrency(getOrderTotal(transferDocOrder))}
-              </span>
-              <span>
-                Data de emissão:{" "}
-                {formatDateBr(
-                  transferDocOrder.paidAt || transferDocOrder.createdAt
-                )}
-              </span>
-              <p className="transfer-declaration">
-                Declara-se para os devidos fins que a posse da(s) obra(s) acima
-                identificada(s) foi transferida ao adquirente após a confirmação
-                do pagamento, preservando os direitos autorais do artista.
-              </p>
-            </div>
-
-            <div className="transfer-actions-row">
+            <div className="transfer-actions-row no-print">
               <button
                 type="button"
                 className="secondary-back-btn"
@@ -331,6 +377,7 @@ export function OrdersModal({
               </button>
             </div>
           </div>
+
         ) : payingOrder ? (
           <div className="pix-payment-box">
             <p className="pix-subtitle">
@@ -418,6 +465,13 @@ export function OrdersModal({
             {orders.map((order) => {
               const isPending = order.status !== "pago";
               const total = getOrderTotal(order);
+              const delivered = isOrderDelivered(order);
+              const shippingLabel =
+                order.shippingOption === "uberaba"
+                  ? "Frete (Uberaba)"
+                  : delivered
+                    ? "Entregue"
+                    : "Retirada / Combinar";
 
               return (
                 <div key={order.id} className="order-card">
@@ -429,9 +483,8 @@ export function OrdersModal({
                       </span>
                     </div>
                     <span
-                      className={`order-status-pill ${
-                        isPending ? "order-status-pending" : "order-status-paid"
-                      }`}
+                      className={`order-status-pill ${isPending ? "order-status-pending" : "order-status-paid"
+                        }`}
                     >
                       {isPending ? "Pendente" : "Pago"}
                     </span>
@@ -445,11 +498,7 @@ export function OrdersModal({
                       </div>
                     ))}
                     <div className="order-item-line">
-                      <span>
-                        {order.shippingOption === "uberaba"
-                          ? "Frete (Uberaba)"
-                          : "Retirada / Combinar"}
-                      </span>
+                      <span>{shippingLabel}</span>
                       <strong>{formatCurrency(order.shippingValue ?? 0)}</strong>
                     </div>
                   </div>
@@ -479,19 +528,35 @@ export function OrdersModal({
                       </div>
                     ) : (
                       <div className="order-pending-actions">
-                        <a
-                          href={buildOrderWhatsAppUrl(
-                            order,
-                            currentUser.fullName
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="whatsapp-btn"
-                        >
-                          {order.shippingOption === "uberaba"
-                            ? "Combinar entrega"
-                            : "Combinar retirada"}
-                        </a>
+                        {order.shippingOption === "uberaba" ? (
+                          <a
+                            href={buildOrderWhatsAppUrl(
+                              order,
+                              currentUser.fullName
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="whatsapp-btn"
+                          >
+                            Combinar entrega
+                          </a>
+                        ) : delivered ? (
+                          <span className="order-status-pill order-status-paid">
+                            Entregue
+                          </span>
+                        ) : (
+                          <a
+                            href={buildOrderWhatsAppUrl(
+                              order,
+                              currentUser.fullName
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="whatsapp-btn"
+                          >
+                            Combinar retirada
+                          </a>
+                        )}
                         <button
                           type="button"
                           className="order-invoice-btn"

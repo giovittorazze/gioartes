@@ -4,6 +4,7 @@ import type {
   ArtItem,
   ArtStatus,
   CartItem,
+  OrderDeliveryStatus,
   OrderRecord,
   PaymentMethod,
   ShippingOption,
@@ -19,7 +20,7 @@ export const ARTIST_PIX_KEY = "09938218636";
 export const UBERABA_SHIPPING_FEE = 25;
 
 export const ADMIN_LOGIN = "admin";
-export const ADMIN_PASSWORD = "123";
+export const ADMIN_PASSWORD = "G10v4nn1";
 
 const SESSION_KEYS = {
   currentUserId: "gv_db_current_user_v1",
@@ -282,6 +283,8 @@ interface DbOrderRow {
   created_at: string;
   paid_at: string | null;
   status: "pendente_pagamento" | "pago";
+  delivery_status?: OrderDeliveryStatus | "delivered" | "pending" | null;
+  delivered_at?: string | null;
 }
 
 interface DbArtLikeRow {
@@ -304,6 +307,15 @@ export interface OrderPaymentDetails {
   installments?: number;
   installmentValue?: number;
   mpPaymentId?: string;
+}
+
+function normalizeDeliveryStatus(
+  raw?: string | null
+): OrderDeliveryStatus {
+  if (raw === "entregue" || raw === "delivered") {
+    return "entregue";
+  }
+  return "pendente";
 }
 
 function mapUserRow(row: DbUserRow): UserAccount {
@@ -359,6 +371,8 @@ function mapOrderRow(row: DbOrderRow): OrderRecord {
     createdAt: row.created_at,
     paidAt: row.paid_at ?? undefined,
     status: row.status,
+    deliveryStatus: normalizeDeliveryStatus(row.delivery_status),
+    deliveredAt: row.delivered_at ?? undefined,
   };
 }
 
@@ -438,6 +452,37 @@ export const db = {
         buyer: userMap.get(order.userId) ?? null,
       };
     });
+  },
+
+  async markOrderAsDeliveredByAdmin(
+    orderId: string
+  ): Promise<{ ok: boolean; deliveredAt?: string; message?: string }> {
+    if (!this.isAdminLoggedIn()) {
+      return {
+        ok: false,
+        message: "Apenas o administrador pode marcar o pedido como entregue.",
+      };
+    }
+
+    const deliveredAt = new Date().toISOString();
+
+    const { error } = await supabase
+      .from("orders")
+      .update({
+        delivery_status: "entregue",
+        delivered_at: deliveredAt,
+      })
+      .eq("id", orderId);
+
+    if (error) {
+      console.error("Erro ao marcar pedido como entregue:", error);
+      return {
+        ok: false,
+        message: "Não foi possível atualizar o status de entrega no banco.",
+      };
+    }
+
+    return { ok: true, deliveredAt };
   },
 
   async getCurrentUser(): Promise<UserAccount | null> {
@@ -740,6 +785,8 @@ export const db = {
       created_at: new Date().toISOString(),
       paid_at: null,
       status: "pendente_pagamento",
+      delivery_status: "pendente",
+      delivered_at: null,
     };
 
     const { data, error } = await supabase

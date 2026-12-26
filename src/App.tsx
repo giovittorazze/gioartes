@@ -4,6 +4,7 @@ import { AccountModal } from "./components/AccountModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
 import { ArtCommentsModal } from "./components/ArtCommentsModal";
 import { AtelierFeed } from "./components/AtelierFeed";
+import { CardInstallmentNotice } from "./components/CardInstallmentNotice";
 import { CartDrawerModal } from "./components/CartDrawerModal";
 import { OrdersModal } from "./components/OrdersModal";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
@@ -115,8 +116,8 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "80x80cm x 3mm",
     description:
       "Portal circular de fé, acolhimento e proteção espiritual pintado ponto a ponto com intenção sagrada. Nossa Senhora de Aparecida é o espelho da ternura de Deus que caminha e abraça cada filho e transforma a nossa realidade social. Ela é a mais bela inspiração para o nosso compromisso com a justiça e com a fraternidade.",
-    price: "R$ 1,00",
-    priceValue: 1,
+    price: "R$ 900,00",
+    priceValue: 900,
     status: "disponivel",
     cover: assetUrl("/artes/nsaparecida.JPEG"),
     media: [
@@ -135,8 +136,8 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Sintonizada com as águas sagradas do mar, esta mandala evoca limpeza emocional, cura profunda e proteção materna. Seus tons e formas conduzem a energia da calmaria, renovando os sentimentos e equilibrando o lar. Iemanjá rege a maternidade, a família, a proteção dos lares e o equilíbrio emocional. É a senhora que cuida, que zela, que defende os seus como uma mãe defende a cria.",
-    price: "R$ 1,00",
-    priceValue: 1,
+    price: "R$ 600,00",
+    priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/iemanja.JPEG"),
     media: [
@@ -883,6 +884,17 @@ export function App() {
     setAdminOrdersModalOpen(true);
   };
 
+  const handleAdminOrderUpdated = async () => {
+    const [adminOrders, userOrders] = await Promise.all([
+      db.getAllPaidOrdersWithUsers(),
+      currentUser ? db.getOrdersByUser(currentUser.id) : Promise.resolve([]),
+    ]);
+    setPaidEntriesForAdmin(adminOrders);
+    if (currentUser) {
+      setOrders(userOrders);
+    }
+  };
+
   const handleOpenUserOrders = async () => {
     if (!currentUser) return;
     setUserMenuOpen(false);
@@ -1095,6 +1107,8 @@ export function App() {
                   );
                 })}
               </div>
+
+              <CardInstallmentNotice />
 
               <div className="arts-grid-3x3">
                 {visibleArts.map((art) => {
@@ -1437,6 +1451,7 @@ export function App() {
         isAdmin={isAdmin}
         paidEntries={paidEntriesForAdmin}
         onClose={() => setAdminOrdersModalOpen(false)}
+        onOrderUpdated={handleAdminOrderUpdated}
       />
 
       <ArtCommentsModal

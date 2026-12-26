@@ -4,6 +4,8 @@ export type ArtStatus = "disponivel" | "vendida";
 
 export type ShippingOption = "uberaba" | "retirada";
 
+export type OrderDeliveryStatus = "pendente" | "entregue";
+
 export interface ArtMedia {
   type: "image" | "video";
   src: string;
@@ -60,7 +62,6 @@ export interface UserAccount {
     cityState?: string;
   };
 }
-
 
 export interface UserRegistrationInput {
   login?: string;
@@ -132,6 +133,8 @@ export interface OrderRecord {
   createdAt: string;
   paidAt?: string;
   status: "pendente_pagamento" | "pago";
+  deliveryStatus?: OrderDeliveryStatus;
+  deliveredAt?: string;
 }
 
 export interface ArtComment {

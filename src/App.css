@@ -1060,7 +1060,7 @@ body,
 }
 
 .orders-modal-card {
-  max-width: 560px;
+  max-width: 580px;
 }
 
 .art-comments-modal {
@@ -1752,55 +1752,90 @@ body,
   background-color: var(--brand-indigo);
 }
 
+/* --- Nota de Posse Moderna --- */
+.transfer-invoice-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .transfer-invoice-box {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px;
+  padding: 20px;
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background-color: var(--bg-surface);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #fffdf8 100%);
+  box-shadow: var(--shadow-card);
 }
 
 .transfer-invoice-header {
-  text-align: center;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .transfer-badge {
-  align-self: center;
-  padding: 3px 10px;
+  align-self: flex-start;
+  padding: 4px 10px;
   border-radius: 999px;
   background-color: #fef3d6;
+  border: 1px solid #ecd08a;
   color: var(--xmas-green);
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 .transfer-invoice-header h3 {
-  font-size: 1rem;
+  font-size: 1.15rem;
+  font-weight: 800;
   color: var(--text-primary);
 }
 
-.transfer-invoice-header p {
+.transfer-doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 0.78rem;
   color: var(--text-muted);
+}
+
+.transfer-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 .transfer-section {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
   font-size: 0.82rem;
   color: var(--text-secondary);
 }
 
 .transfer-section strong {
   color: var(--text-primary);
+}
+
+.transfer-section-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--xmas-green);
+  margin-bottom: 2px;
 }
 
 .transfer-items-list {
@@ -1810,18 +1845,27 @@ body,
   gap: 3px;
 }
 
+.transfer-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
 .transfer-declaration {
   margin-top: 6px;
-  font-size: 0.78rem;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+  font-size: 0.76rem;
   line-height: 1.45;
   color: var(--text-secondary);
 }
 
 .transfer-actions-row {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 150px 1fr;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 /* --- Visualizador em tela cheia (Lightbox) --- */
@@ -2005,6 +2049,72 @@ body,
   padding: 10px 14px;
   font-size: 0.88rem;
 }
+
+.mp-installment-banner {
+  width: 100%;
+  padding: 11px 15px;
+  border-radius: 12px;
+  background: linear-gradient(
+    110deg,
+    rgba(212, 160, 23, 0.12) 0%,
+    rgba(255, 255, 255, 0.95) 52%,
+    rgba(20, 108, 67, 0.08) 100%
+  );
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mp-installment-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #146c43 0%, #0f5132 100%);
+  color: #fffdf7;
+  box-shadow: 0 3px 10px rgba(20, 108, 67, 0.2);
+}
+
+.mp-installment-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.mp-installment-copy strong {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mp-installment-compact {
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.mp-installment-compact .mp-installment-copy {
+  font-size: 0.76rem;
+}
+
+@media (max-width: 768px) {
+  .mp-installment-banner {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .mp-installment-copy {
+    font-size: 0.76rem;
+  }
+}
+
 
 /* --- Compatibilidade para celulares (<= 768px) --- */
 @media (max-width: 768px) {
@@ -2191,6 +2301,7 @@ body,
   .form-row-2,
   .form-row-street,
   .shipping-actions-row,
+  .transfer-grid-2,
   .transfer-actions-row {
     grid-template-columns: 1fr;
   }
@@ -2232,7 +2343,24 @@ body,
   }
 }
 
+/* --- Impressão / PDF da Nota de Posse em 1 folha --- */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
 @media print {
+
+  html,
+  body {
+    width: 100%;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
   body * {
     visibility: hidden;
   }
@@ -2243,14 +2371,134 @@ body,
   }
 
   #transfer-invoice-printable {
-    position: fixed;
-    inset: 0;
-    border: none;
-    border-radius: 0;
-    padding: 24px;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 14px 18px !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
-  .transfer-actions-row {
-    display: none;
+  .transfer-invoice-header {
+    padding-bottom: 10px !important;
+    gap: 3px !important;
   }
+
+  .transfer-invoice-header h3 {
+    font-size: 16px !important;
+  }
+
+  .transfer-grid-2 {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+
+  .transfer-section {
+    padding: 9px 12px !important;
+    gap: 3px !important;
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+    break-inside: avoid !important;
+  }
+
+  .transfer-declaration {
+    margin-top: 4px !important;
+    padding-top: 6px !important;
+    font-size: 10.5px !important;
+    line-height: 1.32 !important;
+  }
+
+  .transfer-stub-divider {
+    margin: 4px 0 2px;
+    border-top: 1.5px dashed #9ca3af;
+    position: relative;
+    text-align: center;
+    line-height: 0;
+  }
+
+  .transfer-stub-divider span {
+    background-color: #fffdf8;
+    padding: 0 8px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #4b5563;
+  }
+
+  .transfer-stub-box {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px dashed #d1d5db;
+    background-color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+  }
+
+  .transfer-stub-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--text-primary);
+  }
+
+  .transfer-stub-text {
+    line-height: 1.4;
+  }
+
+  .transfer-signature-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 16px;
+    margin-top: 10px;
+  }
+
+  .transfer-signature-line {
+    border-top: 1px solid #374151;
+    padding-top: 4px;
+    font-size: 0.7rem;
+    color: #4b5563;
+    text-align: center;
+  }
+
+  .transfer-actions-row,
+  .no-print {
+    display: none !important;
+  }
+
+  .transfer-stub-divider span {
+    background-color: #ffffff !important;
+    font-size: 9.5px !important;
+  }
+
+  .transfer-stub-box {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+    font-size: 10px !important;
+  }
+
+  .transfer-signature-grid {
+    grid-template-columns: 1.3fr 1fr !important;
+    gap: 14px !important;
+    margin-top: 12px !important;
+  }
+
+  .transfer-signature-line {
+    font-size: 9px !important;
+  }
+
 }
