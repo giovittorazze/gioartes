@@ -104,7 +104,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/gokussj3_emoldurado.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/gokussj3_video.mp4"),
+        src: assetUrl("/artes/gokussj3_video.MP4"),
         mobileSrc: assetUrl("/artes/gokussj3_video_mobile.mp4"),
       },
     ],
@@ -124,7 +124,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/nsaparecida.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/nsaparecida_video.mp4"),
+        src: assetUrl("/artes/nsaparecida_video.MP4"),
         mobileSrc: assetUrl("/artes/nsaparecida_video_mobile.mp4"),
       },
     ],
@@ -144,7 +144,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/iemanja.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/iemanja_video.mp4"),
+        src: assetUrl("/artes/iemanja_video.MP4"),
         mobileSrc: assetUrl("/artes/iemanja_video_mobile.mp4"),
       },
     ],
@@ -164,7 +164,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/mamaeoxum.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/mamaeoxum_video.mp4"),
+        src: assetUrl("/artes/mamaeoxum_video.MP4"),
         mobileSrc: assetUrl("/artes/mamaeoxum_video_mobile.mp4"),
       },
     ],
@@ -184,7 +184,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/mariamadalena.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/mariamadalena_video.mp4"),
+        src: assetUrl("/artes/mariamadalena_video.MP4"),
         mobileSrc: assetUrl("/artes/mariamadalena_video_mobile.mp4"),
       },
     ],
@@ -204,7 +204,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/exutrancaruas.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/exutrancaruas_video.mp4"),
+        src: assetUrl("/artes/exutrancaruas_video.MP4"),
         mobileSrc: assetUrl("/artes/exutrancaruas_video_mobile.mp4"),
       },
     ],
@@ -224,13 +224,13 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/mobileorixas_frente.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/mobileorixas_frente_video.mp4"),
+        src: assetUrl("/artes/mobileorixas_frente_video.MP4"),
         mobileSrc: assetUrl("/artes/mobileorixas_frente_video_mobile.mp4"),
       },
       { type: "image", src: assetUrl("/artes/mobileorixas_verso.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/mobileorixas_verso_video.mp4"),
+        src: assetUrl("/artes/mobileorixas_verso_video.MP4"),
         mobileSrc: assetUrl("/artes/mobileorixas_verso_video_mobile.mp4"),
       },
     ],
@@ -253,7 +253,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       },
       {
         type: "video",
-        src: assetUrl("/artes/mobilefraternidadebranca_frente_video.mp4"),
+        src: assetUrl("/artes/mobilefraternidadebranca_frente_video.MP4"),
         mobileSrc: assetUrl(
           "/artes/mobilefraternidadebranca_frente_video_mobile.mp4"
         ),
@@ -264,7 +264,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       },
       {
         type: "video",
-        src: assetUrl("/artes/mobilefraternidadebranca_verso_video.mp4"),
+        src: assetUrl("/artes/mobilefraternidadebranca_verso_video.MP4"),
         mobileSrc: assetUrl(
           "/artes/mobilefraternidadebranca_verso_video_mobile.mp4"
         ),
@@ -308,7 +308,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/canarinho_emoldurado.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/canarinho_video.mp4"),
+        src: assetUrl("/artes/canarinho_video.MP4"),
         mobileSrc: assetUrl("/artes/canarinho_video_mobile.mp4"),
       },
     ],
@@ -329,7 +329,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/aguia_emoldurada.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/aguia_video.mp4"),
+        src: assetUrl("/artes/aguia_video.MP4"),
         mobileSrc: assetUrl("/artes/aguia_video_mobile.mp4"),
       },
     ],
@@ -349,7 +349,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
       { type: "image", src: assetUrl("/artes/ganesha.JPEG") },
       {
         type: "video",
-        src: assetUrl("/artes/ganesha_video.mp4"),
+        src: assetUrl("/artes/ganesha_video.MP4"),
         mobileSrc: assetUrl("/artes/ganesha_video_mobile.mp4"),
       },
     ],
