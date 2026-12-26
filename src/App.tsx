@@ -94,8 +94,8 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Representação da ascensão energética e do despertar da força interior do personagem Goku em sua forma de Super Saiyajin 3. Cada traço e detalhe da obra simboliza a determinação, coragem e superação de limites, uma obra única para quem gosta do tema!",
-    price: "R$ 1,00",
-    priceValue: 1,
+    price: "R$ 5,00",
+    priceValue: 5,
     status: "disponivel",
     cover: assetUrl("/artes/gokussj3.JPEG"),
     media: [
