@@ -4,9 +4,11 @@ import { ARTIST_PIX_KEY, UBERABA_SHIPPING_FEE } from "../services/database";
 import type {
   CartItem,
   OrderRecord,
+  PaymentMethod,
   ShippingOption,
   UserAccount,
 } from "../types/shop";
+import { CreditCardForm } from "./CreditCardForm";
 
 interface CartDrawerModalProps {
   isOpen: boolean;
@@ -15,9 +17,16 @@ interface CartDrawerModalProps {
   onClose: () => void;
   onRemoveItem: (artId: number) => void | Promise<void>;
   onCheckout: (
-    shippingOption: ShippingOption
+    shippingOption: ShippingOption,
+    paymentMethod?: PaymentMethod
   ) => Promise<OrderRecord | null> | OrderRecord | null;
   onDeleteOrder: (orderId: string) => void | Promise<void>;
+  onCardPaymentSuccess?: (
+    orderId: string,
+    paymentId: string,
+    installments: number,
+    installmentValue: number
+  ) => void | Promise<void>;
 }
 
 function formatCurrency(value: number): string {
@@ -35,28 +44,39 @@ export function CartDrawerModal({
   onRemoveItem,
   onCheckout,
   onDeleteOrder,
+  onCardPaymentSuccess,
 }: CartDrawerModalProps) {
-  const [step, setStep] = useState<"cart" | "shipping" | "pix">("cart");
+  const [step, setStep] = useState<
+    "cart" | "shipping" | "pix" | "card" | "card_success"
+  >("cart");
   const [shippingOption, setShippingOption] =
     useState<ShippingOption>("uberaba");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
   const [completedOrder, setCompletedOrder] = useState<OrderRecord | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copiedPix, setCopiedPix] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [cardResult, setCardResult] = useState<{
+    paymentId: string;
+    installments: number;
+    installmentValue: number;
+  } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setStep("cart");
       setShippingOption("uberaba");
+      setPaymentMethod("pix");
       setCompletedOrder(null);
       setQrDataUrl("");
       setCopiedPix(false);
       setIsGenerating(false);
+      setCardResult(null);
     }
   }, [isOpen]);
 
   useEffect(() => {
-    if (!completedOrder?.pixPayload) return;
+    if (!completedOrder?.pixPayload || step !== "pix") return;
 
     let active = true;
     QRCode.toDataURL(completedOrder.pixPayload, {
@@ -77,7 +97,7 @@ export function CartDrawerModal({
     return () => {
       active = false;
     };
-  }, [completedOrder]);
+  }, [completedOrder, step]);
 
   if (!isOpen) return null;
 
@@ -94,13 +114,13 @@ export function CartDrawerModal({
     setStep("shipping");
   };
 
-  const handleGeneratePix = async () => {
+  const handleProceedPayment = async () => {
     setIsGenerating(true);
     try {
-      const order = await onCheckout(shippingOption);
+      const order = await onCheckout(shippingOption, paymentMethod);
       if (order) {
         setCompletedOrder(order);
-        setStep("pix");
+        setStep(paymentMethod === "credit_card" ? "card" : "pix");
       }
     } finally {
       setIsGenerating(false);
@@ -118,6 +138,35 @@ export function CartDrawerModal({
     }
   };
 
+  const handleCardSuccess = async (
+    paymentId: string,
+    installments: number,
+    installmentValue: number
+  ) => {
+    if (!completedOrder) return;
+    setCardResult({ paymentId, installments, installmentValue });
+    if (onCardPaymentSuccess) {
+      await onCardPaymentSuccess(
+        completedOrder.id,
+        paymentId,
+        installments,
+        installmentValue
+      );
+    }
+    setStep("card_success");
+  };
+
+  const headerTitle =
+    step === "shipping"
+      ? "Entrega e Pagamento"
+      : step === "pix"
+        ? "Pagamento via Pix"
+        : step === "card"
+          ? "Cartão de Crédito"
+          : step === "card_success"
+            ? "Pagamento Aprovado"
+            : "Carrinho de Compras";
+
   return (
     <div
       className="shop-modal-backdrop"
@@ -131,13 +180,7 @@ export function CartDrawerModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="shop-modal-header">
-          <h2>
-            {step === "shipping"
-              ? "Entrega e Frete"
-              : step === "pix"
-                ? "Pagamento via Pix"
-                : "Carrinho de Compras"}
-          </h2>
+          <h2>{headerTitle}</h2>
           <button
             type="button"
             className="shop-modal-close"
@@ -148,7 +191,71 @@ export function CartDrawerModal({
           </button>
         </div>
 
-        {step === "pix" && completedOrder ? (
+        {step === "card_success" && completedOrder && cardResult ? (
+          <div className="pix-payment-box">
+            <p className="pix-subtitle">
+              Pagamento aprovado com sucesso para o pedido{" "}
+              <strong>{completedOrder.id}</strong>!
+            </p>
+
+            <div className="pix-summary-box">
+              <div className="pix-summary-row">
+                <span>Forma de pagamento:</span>
+                <strong>Cartão de Crédito</strong>
+              </div>
+              <div className="pix-summary-row">
+                <span>Parcelamento:</span>
+                <strong>
+                  {cardResult.installments}x de{" "}
+                  {formatCurrency(cardResult.installmentValue)}
+                </strong>
+              </div>
+              <div className="pix-summary-row pix-summary-total">
+                <span>Total pago:</span>
+                <strong>{formatCurrency(completedOrder.totalValue)}</strong>
+              </div>
+              {cardResult.paymentId && (
+                <div className="pix-summary-row">
+                  <span>ID do pagamento:</span>
+                  <strong>{cardResult.paymentId}</strong>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="primary-submit-btn"
+              onClick={onClose}
+            >
+              Concluir
+            </button>
+          </div>
+        ) : step === "card" && completedOrder && currentUser ? (
+          <div className="shipping-step-box">
+            <div className="pix-summary-box" style={{ marginBottom: "12px" }}>
+              <div className="pix-summary-row">
+                <span>Pedido:</span>
+                <strong>{completedOrder.id}</strong>
+              </div>
+              <div className="pix-summary-row pix-summary-total">
+                <span>Total a pagar:</span>
+                <strong>{formatCurrency(completedOrder.totalValue)}</strong>
+              </div>
+            </div>
+
+            <CreditCardForm
+              orderId={completedOrder.id}
+              totalAmount={completedOrder.totalValue}
+              currentUser={currentUser}
+              onSuccess={handleCardSuccess}
+              onBack={async () => {
+                await onDeleteOrder(completedOrder.id);
+                setCompletedOrder(null);
+                setStep("shipping");
+              }}
+            />
+          </div>
+        ) : step === "pix" && completedOrder ? (
           <div className="pix-payment-box">
             <p className="pix-subtitle">
               Escaneie o QR Code com o aplicativo do seu banco para pagar a{" "}
@@ -277,6 +384,42 @@ export function CartDrawerModal({
               </label>
             </div>
 
+            <div className="shipping-options-list" style={{ marginTop: "12px" }}>
+              <label
+                className={`shipping-option-card ${
+                  paymentMethod === "pix" ? "selected" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === "pix"}
+                  onChange={() => setPaymentMethod("pix")}
+                />
+                <div className="shipping-option-texts">
+                  <strong>Pix (À vista)</strong>
+                  <span>QR Code gerado na hora ({ARTIST_PIX_KEY})</span>
+                </div>
+              </label>
+
+              <label
+                className={`shipping-option-card ${
+                  paymentMethod === "credit_card" ? "selected" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  checked={paymentMethod === "credit_card"}
+                  onChange={() => setPaymentMethod("credit_card")}
+                />
+                <div className="shipping-option-texts">
+                  <strong>Cartão de Crédito</strong>
+                  <span>Parcele com segurança via Mercado Pago</span>
+                </div>
+              </label>
+            </div>
+
             <div className="cart-footer-box">
               <div className="pix-summary-row">
                 <span>Subtotal das obras:</span>
@@ -287,7 +430,11 @@ export function CartDrawerModal({
                 <span>{formatCurrency(shippingValue)}</span>
               </div>
               <div className="cart-total-line">
-                <span>Total no Pix ({ARTIST_PIX_KEY}):</span>
+                <span>
+                  {paymentMethod === "pix"
+                    ? `Total no Pix (${ARTIST_PIX_KEY}):`
+                    : "Total no Cartão:"}
+                </span>
                 <strong>{formatCurrency(totalWithShipping)}</strong>
               </div>
 
@@ -302,10 +449,14 @@ export function CartDrawerModal({
                 <button
                   type="button"
                   className="checkout-btn"
-                  onClick={handleGeneratePix}
+                  onClick={handleProceedPayment}
                   disabled={isGenerating}
                 >
-                  {isGenerating ? "Gerando..." : "Gerar QR Code Pix"}
+                  {isGenerating
+                    ? "Gerando..."
+                    : paymentMethod === "credit_card"
+                      ? "Continuar para Cartão"
+                      : "Gerar QR Code Pix"}
                 </button>
               </div>
             </div>

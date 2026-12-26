@@ -15,6 +15,7 @@ import type {
   CategoryFilter,
   CartItem,
   OrderRecord,
+  PaymentMethod,
   ShippingOption,
   UserAccount,
   UserProfileUpdateInput,
@@ -114,8 +115,8 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "80x80cm x 3mm",
     description:
       "Portal circular de fé, acolhimento e proteção espiritual pintado ponto a ponto com intenção sagrada. Nossa Senhora de Aparecida é o espelho da ternura de Deus que caminha e abraça cada filho e transforma a nossa realidade social. Ela é a mais bela inspiração para o nosso compromisso com a justiça e com a fraternidade.",
-    price: "R$ 900,00",
-    priceValue: 900,
+    price: "R$ 1,00",
+    priceValue: 1,
     status: "disponivel",
     cover: assetUrl("/artes/nsaparecida.JPEG"),
     media: [
@@ -134,8 +135,8 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Sintonizada com as águas sagradas do mar, esta mandala evoca limpeza emocional, cura profunda e proteção materna. Seus tons e formas conduzem a energia da calmaria, renovando os sentimentos e equilibrando o lar. Iemanjá rege a maternidade, a família, a proteção dos lares e o equilíbrio emocional. É a senhora que cuida, que zela, que defende os seus como uma mãe defende a cria.",
-    price: "R$ 600,00",
-    priceValue: 600,
+    price: "R$ 1,00",
+    priceValue: 1,
     status: "disponivel",
     cover: assetUrl("/artes/iemanja.JPEG"),
     media: [
@@ -675,9 +676,17 @@ export function App() {
     await db.saveCart(currentUser.id, updatedCart);
   };
 
-  const handleCheckout = async (shippingOption: ShippingOption) => {
+  const handleCheckout = async (
+    shippingOption: ShippingOption,
+    paymentMethod: PaymentMethod = "pix"
+  ) => {
     if (!currentUser || cartItems.length === 0) return null;
-    const order = await db.createOrder(currentUser.id, cartItems, shippingOption);
+    const order = await db.createOrder(
+      currentUser.id,
+      cartItems,
+      shippingOption,
+      paymentMethod
+    );
     if (order) {
       setCartItems([]);
       const userOrders = await db.getOrdersByUser(currentUser.id);
@@ -695,6 +704,39 @@ export function App() {
     );
     setOrders(result.orders);
     setArts(result.arts as ArtItemWithMobileMedia[]);
+    const paidIds = new Set(
+      result.orders
+        .find((o) => o.id === orderId)
+        ?.items.map((item) => item.artId) ?? []
+    );
+    if (paidIds.size > 0) {
+      const nextCart = cartItems.filter((item) => !paidIds.has(item.artId));
+      setCartItems(nextCart);
+      await db.saveCart(currentUser.id, nextCart);
+    }
+  };
+
+  const handleCardPaymentSuccess = async (
+    orderId: string,
+    paymentId: string,
+    installments: number,
+    installmentValue: number
+  ) => {
+    if (!currentUser) return;
+    const result = await db.markOrderAsPaid(
+      currentUser.id,
+      orderId,
+      arts as ArtItem[],
+      {
+        paymentMethod: "credit_card",
+        installments,
+        installmentValue,
+        mpPaymentId: paymentId,
+      }
+    );
+    setOrders(result.orders);
+    setArts(result.arts as ArtItemWithMobileMedia[]);
+
     const paidIds = new Set(
       result.orders
         .find((o) => o.id === orderId)
@@ -1378,6 +1420,7 @@ export function App() {
         onRemoveItem={handleRemoveFromCart}
         onCheckout={handleCheckout}
         onDeleteOrder={handleDeleteOrder}
+        onCardPaymentSuccess={handleCardPaymentSuccess}
       />
 
       <OrdersModal

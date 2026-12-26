@@ -106,6 +106,15 @@ export interface CartItem {
   quantity: number;
 }
 
+export type PaymentMethod = "pix" | "credit_card";
+
+export interface InstallmentOption {
+  installments: number;
+  installmentValue: number;
+  totalValue: number;
+  recommendedMessage: string;
+}
+
 export interface OrderRecord {
   id: string;
   userId: string;
@@ -114,8 +123,12 @@ export interface OrderRecord {
   shippingOption: ShippingOption;
   shippingValue: number;
   totalValue: number;
-  pixKey: string;
-  pixPayload: string;
+  paymentMethod?: PaymentMethod;
+  installments?: number;
+  installmentValue?: number;
+  mpPaymentId?: string;
+  pixKey?: string;
+  pixPayload?: string;
   createdAt: string;
   paidAt?: string;
   status: "pendente_pagamento" | "pago";

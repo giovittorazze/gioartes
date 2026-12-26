@@ -5,6 +5,7 @@ import type {
   ArtStatus,
   CartItem,
   OrderRecord,
+  PaymentMethod,
   ShippingOption,
   UserAccount,
   UserAddress,
@@ -166,9 +167,9 @@ function normalizeProfileUpdatePayload(
 
   const cityState = buildCityState(
     input.cityState ??
-      nextAddr.cityState ??
-      existingUser?.cityState ??
-      existingAddr.cityState,
+    nextAddr.cityState ??
+    existingUser?.cityState ??
+    existingAddr.cityState,
     nextAddr.city ?? existingAddr.city,
     nextAddr.state ?? existingAddr.state
   );
@@ -272,6 +273,10 @@ interface DbOrderRow {
   shipping_option: ShippingOption;
   shipping_value: number | string;
   total_value: number | string;
+  payment_method?: PaymentMethod | null;
+  installments?: number | null;
+  installment_value?: number | string | null;
+  mp_payment_id?: string | null;
   pix_key: string;
   pix_payload: string;
   created_at: string;
@@ -292,6 +297,13 @@ interface DbArtCommentRow {
   author_avatar: string;
   content: string;
   created_at: string;
+}
+
+export interface OrderPaymentDetails {
+  paymentMethod?: PaymentMethod;
+  installments?: number;
+  installmentValue?: number;
+  mpPaymentId?: string;
 }
 
 function mapUserRow(row: DbUserRow): UserAccount {
@@ -325,6 +337,11 @@ function mapUserRow(row: DbUserRow): UserAccount {
 }
 
 function mapOrderRow(row: DbOrderRow): OrderRecord {
+  const parsedInstallmentValue =
+    row.installment_value !== null && row.installment_value !== undefined
+      ? Number(row.installment_value)
+      : undefined;
+
   return {
     id: row.id,
     userId: row.user_id,
@@ -333,6 +350,10 @@ function mapOrderRow(row: DbOrderRow): OrderRecord {
     shippingOption: row.shipping_option,
     shippingValue: Number(row.shipping_value ?? 0),
     totalValue: Number(row.total_value ?? 0),
+    paymentMethod: row.payment_method ?? "pix",
+    installments: row.installments ?? 1,
+    installmentValue: parsedInstallmentValue,
+    mpPaymentId: row.mp_payment_id ?? undefined,
     pixKey: row.pix_key,
     pixPayload: row.pix_payload,
     createdAt: row.created_at,
@@ -682,7 +703,8 @@ export const db = {
   async createOrder(
     userId: string,
     items: CartItem[],
-    shippingOption: ShippingOption
+    shippingOption: ShippingOption,
+    paymentMethod: PaymentMethod = "pix"
   ): Promise<OrderRecord | null> {
     const subtotalValue = items.reduce(
       (sum, item) => sum + item.priceValue * item.quantity,
@@ -709,6 +731,10 @@ export const db = {
       shipping_option: shippingOption,
       shipping_value: shippingValue,
       total_value: totalValue,
+      payment_method: paymentMethod,
+      installments: 1,
+      installment_value: totalValue,
+      mp_payment_id: null,
       pix_key: ARTIST_PIX_KEY,
       pix_payload: pixPayload,
       created_at: new Date().toISOString(),
@@ -730,20 +756,55 @@ export const db = {
   async markOrderAsPaid(
     userId: string,
     orderId: string,
-    currentArts: ArtItem[]
+    currentArts: ArtItem[],
+    paymentDetails?: OrderPaymentDetails
   ): Promise<{ orders: OrderRecord[]; arts: ArtItem[] }> {
     const paidAt = new Date().toISOString();
-    const { data: updatedOrderRow } = await supabase
+
+    const updatePayload: Partial<DbOrderRow> = {
+      status: "pago",
+      paid_at: paidAt,
+    };
+
+    if (paymentDetails?.paymentMethod) {
+      updatePayload.payment_method = paymentDetails.paymentMethod;
+    }
+    if (paymentDetails?.installments !== undefined) {
+      updatePayload.installments = paymentDetails.installments;
+    }
+    if (paymentDetails?.installmentValue !== undefined) {
+      updatePayload.installment_value = Number(
+        paymentDetails.installmentValue.toFixed(2)
+      );
+    }
+    if (paymentDetails?.mpPaymentId) {
+      updatePayload.mp_payment_id = paymentDetails.mpPaymentId;
+    }
+
+    const { data: existingOrder } = await supabase
       .from("orders")
-      .update({ status: "pago", paid_at: paidAt })
+      .select("items")
+      .eq("id", orderId)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    const { data: updatedOrderRow, error: updateError } = await supabase
+      .from("orders")
+      .update(updatePayload)
       .eq("id", orderId)
       .eq("user_id", userId)
       .select("*")
       .maybeSingle();
 
-    const paidArtIds = new Set(
-      ((updatedOrderRow?.items as CartItem[]) ?? []).map((i) => i.artId)
-    );
+    if (updateError) {
+      console.error("Erro ao marcar pedido como pago:", updateError);
+    }
+
+    const orderItems =
+      (updatedOrderRow?.items as CartItem[] | undefined) ??
+      (existingOrder?.items as CartItem[] | undefined) ??
+      [];
+    const paidArtIds = new Set(orderItems.map((i) => i.artId));
 
     const updatedArts = currentArts.map((art) =>
       paidArtIds.has(art.id) ? { ...art, status: "vendida" as const } : art
