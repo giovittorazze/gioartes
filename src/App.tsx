@@ -88,28 +88,6 @@ const categoryOptions: { key: CategoryFilter; label: string }[] = [
 
 const initialArtItems: ArtItemWithMobileMedia[] = [
   {
-    id: 14,
-    title: "Desenho - Teste",
-    category: "desenhos",
-    measures: "(A3) 29,7 cm x 42 cm",
-    description:
-      "Representação da ascensão energética e do despertar da força interior do personagem Goku em sua forma de Super Saiyajin 3. Cada traço e detalhe da obra simboliza a determinação, coragem e superação de limites, uma obra única para quem gosta do tema!",
-    price: "R$ 5,00",
-    priceValue: 5,
-    status: "disponivel",
-    cover: assetUrl("/artes/gokussj3.JPEG"),
-    media: [
-      { type: "image", src: assetUrl("/artes/gokussj3.JPEG") },
-      { type: "image", src: assetUrl("/artes/gokussj3_2.JPEG") },
-      { type: "image", src: assetUrl("/artes/gokussj3_emoldurado.JPEG") },
-      {
-        type: "video",
-        src: assetUrl("/artes/gokussj3_video.MP4"),
-        mobileSrc: assetUrl("/artes/gokussj3_video_mobile.mp4"),
-      },
-    ],
-  },
-  {
     id: 12,
     title: "Desenho - Goku Super Saiyajin 3 (Emoldurado)",
     category: "desenhos",
