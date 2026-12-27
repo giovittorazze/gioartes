@@ -6,15 +6,29 @@ const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string;
 
 export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const BASE64URL_REGEX = /^[A-Za-z0-9\-_]+$/;
+
 function normalizeVapidKey(rawKey: string | undefined): string {
   if (!rawKey) return "";
-  return rawKey.trim().replace(/^["']|["']$/g, "");
+  return rawKey
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/\s+/g, "");
 }
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+function inspectAndConvertVapidKey(base64String: string): {
+  bytes: Uint8Array<ArrayBuffer>;
+  byte0Hex: string;
+} {
   const cleaned = normalizeVapidKey(base64String);
   if (!cleaned) {
     throw new Error("Chave pública VAPID (VITE_VAPID_PUBLIC_KEY) não configurada.");
+  }
+
+  if (!BASE64URL_REGEX.test(cleaned)) {
+    throw new Error(
+      "Chave pública VAPID contém caracteres inválidos fora do padrão base64url."
+    );
   }
 
   const padding = "=".repeat((4 - (cleaned.length % 4)) % 4);
@@ -27,14 +41,16 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
     outputArray[i] = rawData.charCodeAt(i);
   }
 
+  const byte0Hex = `0x${outputArray[0]?.toString(16).padStart(2, "0") ?? "00"}`;
+
   // Chave pública VAPID P-256 não comprimida possui 65 bytes e inicia com 0x04
   if (outputArray.length !== 65 || outputArray[0] !== 0x04) {
     throw new Error(
-      `Chave VAPID inválida (tamanho: ${outputArray.length} bytes). Verifique VITE_VAPID_PUBLIC_KEY.`
+      `Chave VAPID inválida (bytes:${outputArray.length}, byte0:${byte0Hex}). Esperado: 65 bytes e byte0:0x04.`
     );
   }
 
-  return outputArray;
+  return { bytes: outputArray, byte0Hex };
 }
 
 export async function ensureServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
@@ -94,12 +110,16 @@ export async function subscribeDeviceToPush(
   ) {
     return {
       ok: false,
-      message: `Este navegador não suporta notificações push. No iPhone/iPad, adicione o site à Tela de Início. | Chave: ${keyPreview}`,
+      message: `Este navegador não suporta notificações push. No iPhone/iPad, adicione o site ao Ecrã Principal. | Chave: ${keyPreview}`,
     };
   }
 
+  let convertedKeyInfo = "bytes:?, byte0:?";
+
   try {
-    const applicationServerKey = urlBase64ToUint8Array(normalizedKey);
+    const { bytes: applicationServerKey, byte0Hex } =
+      inspectAndConvertVapidKey(normalizedKey);
+    convertedKeyInfo = `bytes:${applicationServerKey.length}, byte0:${byte0Hex}`;
 
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
@@ -113,19 +133,26 @@ export async function subscribeDeviceToPush(
     if (!registration) {
       return {
         ok: false,
-        message: "Não foi possível registrar o Service Worker.",
+        message: "Não foi possível registar o Service Worker.",
       };
     }
 
     await navigator.serviceWorker.ready;
 
     let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey,
-      });
+    if (subscription) {
+      try {
+        await subscription.unsubscribe();
+      } catch {
+        // Ignora falha ao limpar subscrição antiga e tenta assinar novamente
+      }
+      subscription = null;
     }
+
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey,
+    });
 
     const json = subscription.toJSON();
     const endpoint = json.endpoint;
@@ -135,7 +162,7 @@ export async function subscribeDeviceToPush(
     if (!endpoint || !p256dh || !auth) {
       return {
         ok: false,
-        message: "A assinatura push gerada pelo navegador veio incompleta.",
+        message: "A subscrição push gerada pelo navegador veio incompleta.",
       };
     }
 
@@ -160,7 +187,7 @@ export async function subscribeDeviceToPush(
     if (error) {
       return {
         ok: false,
-        message: `Erro ao salvar assinatura no banco: ${error.message}`,
+        message: `Erro ao guardar subscrição na base de dados: ${error.message}`,
       };
     }
 
@@ -186,7 +213,7 @@ export async function subscribeDeviceToPush(
 
     return {
       ok: false,
-      message: `${rawMsg} | Chave: ${keyPreview} | PushManager: ${
+      message: `${rawMsg} | Chave: ${keyPreview} (${convertedKeyInfo}) | PushManager: ${
         hasPushManager ? "sim" : "não"
       } | Standalone: ${isStandalone ? "sim" : "não"}`,
     };
@@ -221,7 +248,7 @@ export async function unsubscribeDeviceFromPush(): Promise<{
         return {
           ok: false,
           subscribed: true,
-          message: `Erro ao remover assinatura: ${error.message}`,
+          message: `Erro ao remover subscrição: ${error.message}`,
         };
       }
     }
