@@ -1,13 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { AccountModal } from "./components/AccountModal";
+import { AdminNotifyModal } from "./components/AdminNotifyModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
 import { ArtCommentsModal } from "./components/ArtCommentsModal";
 import { AtelierFeed } from "./components/AtelierFeed";
 import { CardInstallmentNotice } from "./components/CardInstallmentNotice";
 import { CartDrawerModal } from "./components/CartDrawerModal";
 import { OrdersModal } from "./components/OrdersModal";
+import { ReviewsSection } from "./components/ReviewsSection";
+import { UpdatePopupModal } from "./components/UpdatePopupModal";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
+import {
+  disablePushForRegisteredUser,
+  enablePushForRegisteredUser,
+  fetchUnreadStoreNotifications,
+  isPushSubscribedOnDevice,
+  markNotificationsAsSeen,
+  registerAppServiceWorker,
+  type StoreNotificationItem,
+} from "./services/notifications";
+import {
+  calculateReviewSummary,
+  fetchStoreReviews,
+  type OrderReview,
+} from "./services/reviews";
+import { supabase } from "./services/supabase";
 import type { AtelierPost } from "./types/atelier";
 import type {
   ArtComment,
@@ -422,7 +440,28 @@ function CartIconSvg() {
   );
 }
 
+function BellIconSvg() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+  );
+}
+
 export function App() {
+  const [adminNotifyModalOpen, setAdminNotifyModalOpen] = useState(false);
+
   const isMobileViewport = useIsMobileViewport();
   const [activePage, setActivePage] = useState<"gallery" | "atelier">("gallery");
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
@@ -455,6 +494,18 @@ export function App() {
   >({});
   const [commentsArt, setCommentsArt] = useState<ArtItem | null>(null);
 
+  const [storeReviews, setStoreReviews] = useState<OrderReview[]>([]);
+  const [reviewsModalArt, setReviewsModalArt] = useState<ArtItem | null>(null);
+
+  const [unreadNotifications, setUnreadNotifications] = useState<
+    StoreNotificationItem[]
+  >([]);
+  const [updatePopupOpen, setUpdatePopupOpen] = useState(false);
+  const [pushStatusMessage, setPushStatusMessage] = useState<string | null>(
+    null
+  );
+  const [isPushEnabled, setIsPushEnabled] = useState(false);
+
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -472,6 +523,16 @@ export function App() {
     setCommentsByArt(state.commentsByArt);
   };
 
+  const refreshStoreReviews = async () => {
+    const loadedReviews = await fetchStoreReviews(30);
+    setStoreReviews(loadedReviews);
+  };
+
+  useEffect(() => {
+    registerAppServiceWorker();
+    isPushSubscribedOnDevice().then(setIsPushEnabled);
+  }, []);
+
   useEffect(() => {
     let active = true;
 
@@ -486,6 +547,7 @@ export function App() {
         ? await db.getAllPaidOrdersWithUsers()
         : [];
       const engagement = await db.getArtsEngagement(loadedUser?.id ?? null);
+      const loadedReviews = await fetchStoreReviews(30);
 
       if (!active) return;
 
@@ -520,12 +582,93 @@ export function App() {
       setOrders(loadedOrders);
       setPaidEntriesForAdmin(loadedAdminOrders);
       applyEngagementState(engagement);
+      setStoreReviews(loadedReviews);
+
+      if (loadedUser) {
+        const [unread, subscribed] = await Promise.all([
+          fetchUnreadStoreNotifications(loadedUser.id),
+          isPushSubscribedOnDevice(),
+        ]);
+        if (!active) return;
+        setUnreadNotifications(unread);
+        setIsPushEnabled(subscribed);
+        if (unread.length > 0) {
+          setPushStatusMessage(null);
+          setUpdatePopupOpen(true);
+        }
+      }
     })();
 
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser || isAdmin) return;
+
+    type RealtimeNotificationPayload = {
+      new?: {
+        id?: string;
+        type?: "artwork" | "atelier";
+        title?: string;
+        message?: string;
+        target_page?: "gallery" | "atelier";
+        art_id?: number | null;
+        post_id?: string | null;
+        created_at?: string;
+      };
+    };
+
+    const channel = supabase
+      .channel(`store-notifs-${currentUser.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "store_notifications",
+        },
+        (payload: RealtimeNotificationPayload) => {
+          const row = payload.new;
+          if (!row?.id || !row?.title) return;
+
+          const newItem: StoreNotificationItem = {
+            id: row.id,
+            type: row.type === "atelier" ? "atelier" : "artwork",
+            title: row.title,
+            message: row.message || "",
+            targetPage: row.target_page === "atelier" ? "atelier" : "gallery",
+            artId: row.art_id ?? null,
+            postId: row.post_id ?? null,
+            createdAt: row.created_at || new Date().toISOString(),
+          };
+
+          setUnreadNotifications((prev) => {
+            if (prev.some((item) => item.id === newItem.id)) return prev;
+            return [newItem, ...prev];
+          });
+          setPushStatusMessage(null);
+          setUpdatePopupOpen(true);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [currentUser, isAdmin]);
+
+  const reviewsByArtId = useMemo(() => {
+    const map: Record<string, OrderReview[]> = {};
+    for (const review of storeReviews) {
+      if (!review.artwork_id) continue;
+      const key = String(review.artwork_id);
+      if (!map[key]) map[key] = [];
+      map[key].push(review);
+    }
+    return map;
+  }, [storeReviews]);
 
   const visibleArts =
     selectedCategory === "todas"
@@ -641,6 +784,55 @@ export function App() {
     };
   }, [hamburgerOpen]);
 
+  const handleDismissNotifications = async () => {
+    setUpdatePopupOpen(false);
+    setUnreadNotifications([]);
+    if (currentUser) {
+      await markNotificationsAsSeen(currentUser.id);
+    }
+  };
+
+  const handleNavigateNotification = async (item: StoreNotificationItem) => {
+    setActivePage(item.targetPage);
+    if (item.targetPage === "gallery" && item.artId) {
+      const targetArt = arts.find((a) => a.id === item.artId);
+      if (targetArt) {
+        openArt(targetArt);
+      }
+    }
+    setUpdatePopupOpen(false);
+    setUnreadNotifications([]);
+    if (currentUser) {
+      await markNotificationsAsSeen(currentUser.id);
+    }
+  };
+
+  const handleEnablePushNotifications = async () => {
+    if (!currentUser) return;
+    const res = await enablePushForRegisteredUser(currentUser.id);
+    setPushStatusMessage(res.message);
+    if (res.ok) {
+      setIsPushEnabled(true);
+    }
+  };
+
+  const handleDisablePushNotifications = async () => {
+    if (!currentUser) return;
+    const res = await disablePushForRegisteredUser(currentUser.id);
+    setPushStatusMessage(res.message);
+    if (res.ok) {
+      setIsPushEnabled(false);
+    }
+  };
+
+  const handleBellClick = async () => {
+    if (!currentUser) return;
+    const subscribed = await isPushSubscribedOnDevice();
+    setIsPushEnabled(subscribed);
+    setPushStatusMessage(null);
+    setUpdatePopupOpen(true);
+  };
+
   const handleAddToCart = async (art: ArtItem) => {
     if (!currentUser) {
       setAccountModalMode("login");
@@ -654,17 +846,17 @@ export function App() {
     const updatedCart = exists
       ? cartItems
       : [
-        ...cartItems,
-        {
-          artId: art.id,
-          title: art.title,
-          price: art.price,
-          priceValue: art.priceValue,
-          cover: art.cover,
-          measures: art.measures,
-          quantity: 1,
-        },
-      ];
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+          },
+        ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -808,6 +1000,8 @@ export function App() {
       setCartItems([]);
       setOrders([]);
       setLikedArtIds([]);
+      setUnreadNotifications([]);
+      setUpdatePopupOpen(false);
       const adminOrders = await db.getAllPaidOrdersWithUsers();
       setPaidEntriesForAdmin(adminOrders);
       setAdminOrdersModalOpen(true);
@@ -817,14 +1011,23 @@ export function App() {
     if (res.user) {
       setIsAdmin(false);
       setCurrentUser(res.user);
-      const [userCart, userOrders, engagement] = await Promise.all([
-        db.getCart(res.user.id),
-        db.getOrdersByUser(res.user.id),
-        db.getArtsEngagement(res.user.id),
-      ]);
+      const [userCart, userOrders, engagement, unread, subscribed] =
+        await Promise.all([
+          db.getCart(res.user.id),
+          db.getOrdersByUser(res.user.id),
+          db.getArtsEngagement(res.user.id),
+          fetchUnreadStoreNotifications(res.user.id),
+          isPushSubscribedOnDevice(),
+        ]);
       setCartItems(userCart);
       setOrders(userOrders);
       applyEngagementState(engagement);
+      setUnreadNotifications(unread);
+      setIsPushEnabled(subscribed);
+      if (unread.length > 0) {
+        setPushStatusMessage(null);
+        setUpdatePopupOpen(true);
+      }
     }
     return { ok: true };
   };
@@ -834,14 +1037,17 @@ export function App() {
     if (res.ok && res.user) {
       setIsAdmin(false);
       setCurrentUser(res.user);
-      const [userCart, userOrders, engagement] = await Promise.all([
+      await markNotificationsAsSeen(res.user.id);
+      const [userCart, userOrders, engagement, subscribed] = await Promise.all([
         db.getCart(res.user.id),
         db.getOrdersByUser(res.user.id),
         db.getArtsEngagement(res.user.id),
+        isPushSubscribedOnDevice(),
       ]);
       setCartItems(userCart);
       setOrders(userOrders);
       applyEngagementState(engagement);
+      setIsPushEnabled(subscribed);
     }
     return { ok: res.ok, message: res.message };
   };
@@ -862,8 +1068,11 @@ export function App() {
     setCartItems([]);
     setOrders([]);
     setPaidEntriesForAdmin([]);
+    setUnreadNotifications([]);
+    setUpdatePopupOpen(false);
     setUserMenuOpen(false);
     setAdminOrdersModalOpen(false);
+    setAdminNotifyModalOpen(false);
     setCommentsArt(null);
     const engagement = await db.getArtsEngagement(null);
     applyEngagementState(engagement);
@@ -908,10 +1117,10 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-      id: currentUser.id,
-      name: currentUser.fullName,
-      avatarUrl: currentUser.avatarUrl,
-    }
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+      }
     : null;
 
   return (
@@ -934,6 +1143,13 @@ export function App() {
               <button
                 type="button"
                 className="header-auth-btn"
+                onClick={() => setAdminNotifyModalOpen(true)}
+              >
+                Enviar notificação
+              </button>
+              <button
+                type="button"
+                className="header-auth-btn"
                 onClick={handleOpenAdminOrders}
               >
                 Pedidos pagos (Admin)
@@ -948,6 +1164,23 @@ export function App() {
             </>
           ) : (
             <>
+              {currentUser && (
+                <button
+                  type="button"
+                  className="header-cart-btn"
+                  onClick={handleBellClick}
+                  aria-label="Notificações"
+                  title="Ativar ou desativar notificações"
+                >
+                  <BellIconSvg />
+                  {unreadNotifications.length > 0 && (
+                    <span className="header-cart-badge">
+                      {unreadNotifications.length}
+                    </span>
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 className="header-cart-btn"
@@ -1044,8 +1277,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -1056,8 +1290,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -1082,8 +1317,14 @@ export function App() {
         >
           {activePage === "gallery" ? (
             <div className="arts-container">
-              <div className="xmas-banner" role="note" aria-label="Mensagem de Natal">
-                <span>✦ Boas Festas! Obras artesanais feitas à mão com carinho ✦</span>
+              <div
+                className="xmas-banner"
+                role="note"
+                aria-label="Mensagem de Fim de Ano"
+              >
+                <span>
+                  ✦ Feliz 2027! Que o novo ciclo traga luz, harmonia e boas energias ao seu lar ✦
+                </span>
               </div>
 
               <div
@@ -1119,13 +1360,16 @@ export function App() {
                   const isLiked = likedArtIds.includes(art.id);
                   const likesCount = likesCountByArt[art.id] ?? 0;
                   const commentsCount = (commentsByArt[art.id] ?? []).length;
+                  const artReviews = reviewsByArtId[String(art.id)] ?? [];
+                  const artReviewSummary = calculateReviewSummary(artReviews);
 
                   return (
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
-                            }`}
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
+                          }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -1147,12 +1391,30 @@ export function App() {
                         </p>
                         <p className="art-description">{art.description}</p>
 
+                        {artReviewSummary.total > 0 && (
+                          <button
+                            type="button"
+                            className="art-review-summary-btn"
+                            onClick={() => setReviewsModalArt(art)}
+                          >
+                            <span>★ {artReviewSummary.average.toFixed(1)}</span>
+                            <span>
+                              ({artReviewSummary.total}{" "}
+                              {artReviewSummary.total === 1
+                                ? "avaliação verificada"
+                                : "avaliações verificadas"}
+                              )
+                            </span>
+                          </button>
+                        )}
+
                         {isAvailable && (
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
-                                }`}
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -1173,8 +1435,9 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${isLiked ? "liked" : ""
-                              } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${
+                              isLiked ? "liked" : ""
+                            } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
@@ -1217,14 +1480,17 @@ export function App() {
               </div>
             </div>
           ) : (
-            <AtelierFeed
-              posts={initialAtelierPosts}
-              currentUser={atelierUser}
-              onRequireAuth={() => {
-                setAccountModalMode("login");
-                setAccountModalOpen(true);
-              }}
-            />
+            <div className="atelier-feed-wrapper">
+              <AtelierFeed
+                posts={initialAtelierPosts}
+                currentUser={atelierUser}
+                onRequireAuth={() => {
+                  setAccountModalMode("login");
+                  setAccountModalOpen(true);
+                }}
+              />
+              <ReviewsSection reviews={storeReviews} />
+            </div>
           )}
         </main>
 
@@ -1416,6 +1682,19 @@ export function App() {
         </div>
       )}
 
+      {currentUser && !isAdmin && (
+        <UpdatePopupModal
+          isOpen={updatePopupOpen}
+          items={unreadNotifications}
+          isPushEnabled={isPushEnabled}
+          pushStatusMessage={pushStatusMessage}
+          onEnablePush={handleEnablePushNotifications}
+          onDisablePush={handleDisablePushNotifications}
+          onNavigate={handleNavigateNotification}
+          onDismiss={handleDismissNotifications}
+        />
+      )}
+
       <AccountModal
         isOpen={accountModalOpen}
         initialMode={accountModalMode}
@@ -1441,7 +1720,10 @@ export function App() {
         isOpen={ordersModalOpen}
         currentUser={currentUser}
         orders={orders}
-        onClose={() => setOrdersModalOpen(false)}
+        onClose={() => {
+          setOrdersModalOpen(false);
+          refreshStoreReviews();
+        }}
         onConfirmPayment={handleConfirmOrderPayment}
         onDeleteOrder={handleDeleteOrder}
       />
@@ -1452,6 +1734,11 @@ export function App() {
         paidEntries={paidEntriesForAdmin}
         onClose={() => setAdminOrdersModalOpen(false)}
         onOrderUpdated={handleAdminOrderUpdated}
+      />
+
+      <AdminNotifyModal
+        isOpen={adminNotifyModalOpen}
+        onClose={() => setAdminNotifyModalOpen(false)}
       />
 
       <ArtCommentsModal
@@ -1468,6 +1755,41 @@ export function App() {
         onAddComment={handleAddComment}
         onDeleteComment={handleDeleteComment}
       />
+
+      {reviewsModalArt && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Avaliações de ${reviewsModalArt.title}`}
+          onClick={() => setReviewsModalArt(null)}
+        >
+          <div
+            className="shop-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shop-modal-header">
+              <h2>Avaliações — {reviewsModalArt.title}</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setReviewsModalArt(null)}
+                aria-label="Fechar avaliações da obra"
+              >
+                ✕
+              </button>
+            </div>
+
+            <ReviewsSection
+              reviews={reviewsByArtId[String(reviewsModalArt.id)] ?? []}
+              title="Avaliações desta obra"
+              subtitle="Opiniões de compradores verificados."
+              emptyMessage="Esta obra ainda não recebeu avaliações verificadas."
+              compact
+            />
+          </div>
+        </div>
+      )}
 
       {selectedArt && currentMedia && (
         <div

@@ -5,28 +5,28 @@
 }
 
 :root {
-  --bg-page: #fbf8f3;
+  --bg-page: #faf8f4;
   --bg-surface: #ffffff;
-  --bg-panel: #f4efe6;
-  --bg-subtle: #f7f3eb;
-  --text-primary: #1b1918;
-  --text-secondary: #4a433f;
-  --text-muted: #6e655f;
-  --border-subtle: #eadfc8;
-  --brand-violet: #c81e2b;
-  --brand-indigo: #a61420;
-  --brand-cyan: #d4a017;
+  --bg-panel: #f2efe9;
+  --bg-subtle: #f6f4ef;
+  --text-primary: #1a1d24;
+  --text-secondary: #484f5c;
+  --text-muted: #6b7280;
+  --border-subtle: #e7dfd0;
+  --brand-violet: #1e3a5f;
+  --brand-indigo: #152b47;
+  --brand-cyan: #c9a227;
   --xmas-green: #146c43;
   --xmas-green-hover: #0f5132;
-  --xmas-gold: #d4a017;
+  --xmas-gold: #d4af37;
   --success: #146c43;
   --success-hover: #0f5132;
   --danger: #b91c1c;
   --danger-soft: #fee2e2;
   --like-active: #c81e2b;
   --like-soft: #fff1f2;
-  --shadow-card: 0 4px 18px rgba(133, 24, 34, 0.06);
-  --shadow-hover: 0 12px 28px rgba(20, 108, 67, 0.14);
+  --shadow-card: 0 4px 18px rgba(21, 43, 71, 0.06);
+  --shadow-hover: 0 12px 28px rgba(21, 43, 71, 0.14);
 }
 
 html,
@@ -47,7 +47,7 @@ body,
   background-color: var(--bg-page);
 }
 
-/* Topo fixo natalino com detalhes sutis */
+/* Topo fixo — Tema Fim de Ano / Réveillon */
 .top-header {
   position: sticky;
   top: 0;
@@ -60,12 +60,13 @@ body,
   justify-content: space-between;
   gap: 12px;
   background:
-    radial-gradient(circle at 14% 25%, rgba(255, 248, 220, 0.28) 0 2px, transparent 3px),
-    radial-gradient(circle at 32% 72%, rgba(255, 248, 220, 0.22) 0 1.5px, transparent 2.5px),
-    radial-gradient(circle at 76% 30%, rgba(255, 248, 220, 0.24) 0 2px, transparent 3px),
-    linear-gradient(110deg, #9f121e 0%, #c81e2b 48%, #146c43 100%);
-  border-bottom: 2px solid rgba(245, 208, 97, 0.65);
-  box-shadow: 0 4px 20px rgba(159, 18, 30, 0.22);
+    radial-gradient(circle at 12% 28%, rgba(255, 243, 196, 0.35) 0 2px, transparent 3px),
+    radial-gradient(circle at 34% 70%, rgba(255, 243, 196, 0.25) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 72% 26%, rgba(255, 243, 196, 0.3) 0 2px, transparent 3px),
+    radial-gradient(circle at 88% 68%, rgba(255, 243, 196, 0.22) 0 1.5px, transparent 2.5px),
+    linear-gradient(110deg, #102138 0%, #1e3a5f 55%, #2a4c78 100%);
+  border-bottom: 2px solid rgba(212, 175, 55, 0.72);
+  box-shadow: 0 4px 20px rgba(16, 33, 56, 0.26);
 }
 
 .brand-name {
@@ -74,7 +75,7 @@ body,
   color: #fffdf7;
   text-decoration: none;
   letter-spacing: 0.5px;
-  text-shadow: 0 2px 8px rgba(20, 14, 15, 0.32);
+  text-shadow: 0 2px 8px rgba(16, 33, 56, 0.42);
 }
 
 .header-right-controls {
@@ -91,8 +92,8 @@ body,
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  border: 1px solid rgba(245, 208, 97, 0.7);
-  background-color: rgba(255, 253, 247, 0.16);
+  border: 1px solid rgba(212, 175, 55, 0.72);
+  background-color: rgba(255, 253, 247, 0.14);
   backdrop-filter: blur(8px);
   color: #ffffff;
   cursor: pointer;
@@ -100,7 +101,7 @@ body,
 }
 
 .header-cart-btn:hover {
-  background-color: rgba(255, 253, 247, 0.28);
+  background-color: rgba(255, 253, 247, 0.26);
   transform: translateY(-1px);
 }
 
@@ -113,7 +114,7 @@ body,
   padding: 0 5px;
   border-radius: 999px;
   background-color: var(--xmas-gold);
-  color: #1b1918;
+  color: #102138;
   font-size: 0.72rem;
   font-weight: 800;
   display: inline-flex;
@@ -125,8 +126,8 @@ body,
 .header-auth-btn {
   padding: 8px 15px;
   border-radius: 999px;
-  border: 1px solid rgba(245, 208, 97, 0.7);
-  background-color: rgba(255, 253, 247, 0.16);
+  border: 1px solid rgba(212, 175, 55, 0.72);
+  background-color: rgba(255, 253, 247, 0.14);
   backdrop-filter: blur(8px);
   color: #ffffff;
   font-size: 0.82rem;
@@ -136,7 +137,7 @@ body,
 }
 
 .header-auth-btn:hover {
-  background-color: rgba(255, 253, 247, 0.28);
+  background-color: rgba(255, 253, 247, 0.26);
   transform: translateY(-1px);
 }
 
@@ -149,8 +150,8 @@ body,
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  border: 1px solid rgba(245, 208, 97, 0.7);
-  background-color: rgba(255, 253, 247, 0.16);
+  border: 1px solid rgba(212, 175, 55, 0.72);
+  background-color: rgba(255, 253, 247, 0.14);
   backdrop-filter: blur(8px);
   color: #ffffff;
   cursor: pointer;
@@ -163,7 +164,7 @@ body,
 }
 
 .hamburger-btn:hover {
-  background-color: rgba(255, 253, 247, 0.28);
+  background-color: rgba(255, 253, 247, 0.26);
   transform: translateY(-1px);
 }
 
@@ -184,7 +185,7 @@ body,
   border-radius: 12px;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 14px 32px rgba(27, 25, 24, 0.18);
+  box-shadow: 0 14px 32px rgba(16, 33, 56, 0.18);
   z-index: 950;
   display: flex;
   flex-direction: column;
@@ -211,10 +212,12 @@ body,
 }
 
 .hamburger-item.active {
-  background: linear-gradient(110deg,
-      rgba(200, 30, 43, 0.12) 0%,
-      rgba(20, 108, 67, 0.14) 100%);
-  color: var(--xmas-green);
+  background: linear-gradient(
+    110deg,
+    rgba(30, 58, 95, 0.12) 0%,
+    rgba(212, 175, 55, 0.2) 100%
+  );
+  color: var(--brand-indigo);
   font-weight: 700;
 }
 
@@ -227,11 +230,11 @@ body,
   height: 44px;
   border-radius: 50%;
   padding: 0;
-  border: 2px solid #f5d061;
+  border: 2px solid #d4af37;
   background: transparent;
   cursor: pointer;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(27, 25, 24, 0.24);
+  box-shadow: 0 4px 12px rgba(16, 33, 56, 0.26);
 }
 
 .header-user-avatar {
@@ -250,7 +253,7 @@ body,
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
-  box-shadow: 0 14px 32px rgba(27, 25, 24, 0.16);
+  box-shadow: 0 14px 32px rgba(16, 33, 56, 0.16);
   padding: 6px;
   z-index: 900;
   display: flex;
@@ -320,18 +323,20 @@ body,
   gap: 16px;
 }
 
-/* Faixa natalina discreta na galeria */
+/* Faixa de Fim de Ano na galeria */
 .xmas-banner {
   width: 100%;
-  padding: 9px 14px;
+  padding: 10px 14px;
   border-radius: 12px;
-  background: linear-gradient(110deg,
-      rgba(200, 30, 43, 0.08) 0%,
-      rgba(212, 160, 23, 0.16) 50%,
-      rgba(20, 108, 67, 0.1) 100%);
-  border: 1px solid rgba(212, 160, 23, 0.45);
-  color: var(--xmas-green-hover);
-  font-size: 0.82rem;
+  background: linear-gradient(
+    110deg,
+    rgba(30, 58, 95, 0.08) 0%,
+    rgba(212, 175, 55, 0.2) 50%,
+    rgba(30, 58, 95, 0.08) 100%
+  );
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  color: #152b47;
+  font-size: 0.84rem;
   font-weight: 700;
   text-align: center;
   letter-spacing: 0.01em;
@@ -358,16 +363,16 @@ body,
 }
 
 .category-btn:hover {
-  background-color: #fef2f2;
-  border-color: #f3c6c9;
+  background-color: #f0f4fa;
+  border-color: #c5d4e8;
   color: var(--brand-violet);
 }
 
 .category-btn.active {
-  background: linear-gradient(110deg, #c81e2b 0%, #146c43 100%);
+  background: linear-gradient(110deg, #1e3a5f 0%, #2a4c78 100%);
   color: #ffffff;
   border-color: transparent;
-  box-shadow: 0 4px 12px rgba(200, 30, 43, 0.24);
+  box-shadow: 0 4px 12px rgba(30, 58, 95, 0.24);
 }
 
 /* Grade de 3 colunas com cards centralizados */
@@ -393,7 +398,7 @@ body,
 .art-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--shadow-hover);
-  border-color: #dfb978;
+  border-color: #d4af37;
 }
 
 .art-image-box {
@@ -426,7 +431,7 @@ body,
 }
 
 .status-sold {
-  background-color: rgba(159, 18, 30, 0.88);
+  background-color: rgba(30, 58, 95, 0.9);
 }
 
 .art-slot {
@@ -489,6 +494,31 @@ body,
   flex: 1;
 }
 
+.art-review-summary-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #ecd08a;
+  background-color: #fef9ec;
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.art-review-summary-btn:hover {
+  background-color: #fef3d6;
+  border-color: var(--xmas-gold);
+}
+
+.art-review-summary-btn span:first-child {
+  color: #b45309;
+}
+
 .art-price-row {
   margin-top: 6px;
   padding-top: 10px;
@@ -522,7 +552,7 @@ body,
 
 .art-cart-btn.in-cart {
   background-color: var(--brand-violet);
-  box-shadow: 0 3px 10px rgba(200, 30, 43, 0.24);
+  box-shadow: 0 3px 10px rgba(30, 58, 95, 0.24);
 }
 
 .art-cart-btn.in-cart:hover {
@@ -565,9 +595,9 @@ body,
 
 .art-like-btn:hover,
 .art-comment-btn:hover {
-  background-color: #fef6e4;
-  border-color: #e6c576;
-  color: var(--xmas-green);
+  background-color: #f0f4fa;
+  border-color: #d4af37;
+  color: var(--brand-violet);
   transform: translateY(-1px);
 }
 
@@ -613,7 +643,7 @@ body,
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 24px;
 }
 
 .atelier-feed-header {
@@ -629,7 +659,7 @@ body,
   border-radius: 999px;
   background-color: #fef3d6;
   border: 1px solid #ecd08a;
-  color: var(--xmas-green);
+  color: var(--brand-indigo);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -664,7 +694,7 @@ body,
 
 .atelier-post-card:hover {
   box-shadow: var(--shadow-hover);
-  border-color: #dfb978;
+  border-color: #d4af37;
 }
 
 .atelier-post-top {
@@ -677,9 +707,11 @@ body,
 .atelier-post-tag {
   padding: 3px 10px;
   border-radius: 999px;
-  background: linear-gradient(110deg,
-      rgba(200, 30, 43, 0.1) 0%,
-      rgba(212, 160, 23, 0.18) 100%);
+  background: linear-gradient(
+    110deg,
+    rgba(30, 58, 95, 0.1) 0%,
+    rgba(212, 175, 55, 0.2) 100%
+  );
   color: var(--brand-violet);
   font-size: 0.72rem;
   font-weight: 700;
@@ -761,7 +793,7 @@ body,
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background-color: rgba(27, 25, 24, 0.72);
+  background-color: rgba(16, 33, 56, 0.78);
   color: #ffffff;
   font-size: 0.78rem;
   display: inline-flex;
@@ -813,6 +845,168 @@ body,
   color: var(--brand-indigo);
 }
 
+/* --- Avaliações Verificadas --- */
+.store-reviews-section {
+  width: 100%;
+  background: linear-gradient(180deg, #ffffff 0%, #fffdf8 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.store-reviews-section.compact {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.store-reviews-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.store-reviews-header h3 {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.store-reviews-header p {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.store-reviews-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: #fef9ec;
+  border: 1px solid #ecd08a;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.store-reviews-stars {
+  color: #eab308;
+  letter-spacing: 1px;
+}
+
+.store-reviews-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.store-reviews-filter-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.store-reviews-filter-btn.active {
+  background-color: var(--brand-violet);
+  border-color: var(--brand-violet);
+  color: #ffffff;
+}
+
+.store-reviews-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  background-color: var(--bg-subtle);
+  border-radius: 12px;
+}
+
+.store-reviews-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.store-review-card {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.store-review-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.store-review-author {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.store-review-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.verified-purchase-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  color: var(--xmas-green-hover);
+  font-weight: 700;
+  font-size: 0.7rem;
+}
+
+.store-review-comment {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.store-review-comment.muted {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.store-review-reply {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--bg-subtle);
+  border-left: 3px solid var(--brand-violet);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.store-review-reply strong {
+  display: block;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
 /* Lateral direita fixa com ícone redondo, apresentação, nota das obras e frete */
 .sidebar-panel {
   background-color: var(--bg-surface);
@@ -844,7 +1038,7 @@ body,
   object-fit: cover;
   object-position: center 20%;
   border: 3px solid var(--xmas-gold);
-  box-shadow: 0 6px 16px rgba(200, 30, 43, 0.16);
+  box-shadow: 0 6px 16px rgba(30, 58, 95, 0.16);
 }
 
 .artist-name {
@@ -882,11 +1076,13 @@ body,
   padding: 11px 12px;
   border-radius: 12px;
   text-align: left;
-  background: linear-gradient(135deg,
-      rgba(200, 30, 43, 0.08) 0%,
-      rgba(20, 108, 67, 0.12) 100%);
-  border: 1px solid rgba(212, 160, 23, 0.45);
-  box-shadow: 0 6px 16px rgba(20, 108, 67, 0.08);
+  background: linear-gradient(
+    135deg,
+    rgba(30, 58, 95, 0.07) 0%,
+    rgba(212, 175, 55, 0.14) 100%
+  );
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  box-shadow: 0 6px 16px rgba(21, 43, 71, 0.07);
 }
 
 .artist-craft-note p {
@@ -908,9 +1104,9 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #c81e2b 0%, #146c43 100%);
+  background: linear-gradient(135deg, #1e3a5f 0%, #b58f1c 100%);
   color: #ffffff;
-  box-shadow: 0 4px 10px rgba(20, 108, 67, 0.24);
+  box-shadow: 0 4px 10px rgba(30, 58, 95, 0.24);
 }
 
 .artist-shipping-text {
@@ -925,7 +1121,7 @@ body,
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--xmas-green);
+  color: var(--brand-violet);
 }
 
 .artist-shipping-text strong {
@@ -951,7 +1147,7 @@ body,
   max-width: 420px;
 }
 
-/* Faixa inferior fixa natalina */
+/* Faixa inferior fixa — Tema Fim de Ano / Réveillon */
 .bottom-bar {
   position: sticky;
   bottom: 0;
@@ -959,14 +1155,14 @@ body,
   min-height: 104px;
   flex-shrink: 0;
   background:
-    radial-gradient(circle at 8% 30%, rgba(212, 160, 23, 0.22) 0 2px, transparent 3px),
-    radial-gradient(circle at 92% 70%, rgba(200, 30, 43, 0.16) 0 2px, transparent 3px),
-    linear-gradient(180deg, #ffffff 0%, #fffaf0 100%);
-  border-top: 2px solid rgba(212, 160, 23, 0.45);
+    radial-gradient(circle at 8% 30%, rgba(212, 175, 55, 0.28) 0 2px, transparent 3px),
+    radial-gradient(circle at 92% 70%, rgba(30, 58, 95, 0.18) 0 2px, transparent 3px),
+    linear-gradient(180deg, #ffffff 0%, #f9f6ef 100%);
+  border-top: 2px solid rgba(212, 175, 55, 0.52);
   padding: 14px 28px;
   display: flex;
   align-items: center;
-  box-shadow: 0 -4px 18px rgba(159, 18, 30, 0.07);
+  box-shadow: 0 -4px 18px rgba(21, 43, 71, 0.07);
 }
 
 .footer-content {
@@ -1035,7 +1231,7 @@ body,
 .shop-modal-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(27, 25, 24, 0.62);
+  background-color: rgba(16, 33, 56, 0.62);
   backdrop-filter: blur(4px);
   z-index: 1050;
   display: flex;
@@ -1053,7 +1249,7 @@ body,
   border: 1px solid var(--border-subtle);
   border-radius: 16px;
   padding: 20px;
-  box-shadow: 0 22px 48px rgba(27, 25, 24, 0.26);
+  box-shadow: 0 22px 48px rgba(16, 33, 56, 0.26);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1210,8 +1406,8 @@ body,
 }
 
 .account-tab-btn.active {
-  background-color: var(--xmas-green);
-  border-color: var(--xmas-green);
+  background-color: var(--brand-violet);
+  border-color: var(--brand-violet);
   color: #ffffff;
 }
 
@@ -1654,7 +1850,7 @@ body,
 
 .order-status-pending {
   background-color: var(--xmas-gold);
-  color: #1b1918;
+  color: #102138;
 }
 
 .order-status-paid {
@@ -1785,7 +1981,7 @@ body,
   border-radius: 999px;
   background-color: #fef3d6;
   border: 1px solid #ecd08a;
-  color: var(--xmas-green);
+  color: var(--brand-indigo);
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.05em;
@@ -1834,7 +2030,7 @@ body,
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--xmas-green);
+  color: var(--brand-violet);
   margin-bottom: 2px;
 }
 
@@ -1909,8 +2105,8 @@ body,
   width: 44px;
   height: 44px;
   border-radius: 999px;
-  border: 1px solid rgba(245, 208, 97, 0.45);
-  background-color: rgba(27, 25, 24, 0.78);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  background-color: rgba(16, 33, 56, 0.78);
   color: #ffffff;
   font-size: 1.25rem;
   cursor: pointer;
@@ -1931,8 +2127,8 @@ body,
   width: 48px;
   height: 64px;
   border-radius: 10px;
-  border: 1px solid rgba(245, 208, 97, 0.35);
-  background-color: rgba(27, 25, 24, 0.74);
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  background-color: rgba(16, 33, 56, 0.74);
   color: #ffffff;
   font-size: 2rem;
   line-height: 1;
@@ -1962,7 +2158,7 @@ body,
   transform: translateX(-50%);
   padding: 6px 14px;
   border-radius: 999px;
-  background-color: rgba(27, 25, 24, 0.78);
+  background-color: rgba(16, 33, 56, 0.82);
   color: #fffdf7;
   font-size: 0.85rem;
   z-index: 1110;
@@ -2056,9 +2252,9 @@ body,
   border-radius: 12px;
   background: linear-gradient(
     110deg,
-    rgba(212, 160, 23, 0.12) 0%,
+    rgba(212, 175, 55, 0.14) 0%,
     rgba(255, 255, 255, 0.95) 52%,
-    rgba(20, 108, 67, 0.08) 100%
+    rgba(30, 58, 95, 0.08) 100%
   );
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
@@ -2075,9 +2271,9 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #146c43 0%, #0f5132 100%);
+  background: linear-gradient(135deg, #1e3a5f 0%, #b58f1c 100%);
   color: #fffdf7;
-  box-shadow: 0 3px 10px rgba(20, 108, 67, 0.2);
+  box-shadow: 0 3px 10px rgba(30, 58, 95, 0.2);
 }
 
 .mp-installment-copy {
@@ -2114,7 +2310,6 @@ body,
     font-size: 0.76rem;
   }
 }
-
 
 /* --- Compatibilidade para celulares (<= 768px) --- */
 @media (max-width: 768px) {
@@ -2263,8 +2458,8 @@ body,
     padding: 0;
     border-radius: 50%;
     border: 3px solid var(--xmas-gold);
-    background: linear-gradient(135deg, #c81e2b 0%, #146c43 100%);
-    box-shadow: 0 10px 24px rgba(159, 18, 30, 0.28);
+    background: linear-gradient(135deg, #1e3a5f 0%, #b58f1c 100%);
+    box-shadow: 0 10px 24px rgba(16, 33, 56, 0.3);
     cursor: pointer;
     overflow: hidden;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -2272,7 +2467,7 @@ body,
 
   .floating-artist-btn:hover {
     transform: translateY(-2px) scale(1.04);
-    box-shadow: 0 14px 30px rgba(20, 108, 67, 0.34);
+    box-shadow: 0 14px 30px rgba(30, 58, 95, 0.36);
   }
 
   .bottom-bar {
@@ -2500,5 +2695,4 @@ body,
   .transfer-signature-line {
     font-size: 9px !important;
   }
-
 }
