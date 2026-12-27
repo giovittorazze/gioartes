@@ -1178,7 +1178,7 @@ export function App() {
           <strong>
             {storeReviewSummary.total > 0
               ? `${storeReviewSummary.average.toFixed(1)} ★ (${storeReviewSummary.total})`
-              : "Sem avaliações ainda"}
+              : "(0 avaliações)"}
           </strong>
         </span>
 
@@ -1189,11 +1189,21 @@ export function App() {
 
       {sidebarReviewsExpanded && (
         <div className="sidebar-reviews-body">
-          <ReviewsSection reviews={storeReviews} compact />
+          <div className="sidebar-reviews-centered-count">
+            {storeReviewSummary.total}{" "}
+            {storeReviewSummary.total === 1 ? "avaliação" : "avaliações"}
+          </div>
+          <ReviewsSection
+            reviews={storeReviews}
+            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+              }) Ainda não há avaliações publicadas nesta seção.`}
+            compact
+          />
         </div>
       )}
     </div>
   );
+
 
   return (
     <div className="app-viewport">

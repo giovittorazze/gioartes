@@ -218,11 +218,9 @@ body,
 }
 
 .hamburger-item.active {
-  background: linear-gradient(
-    110deg,
-    rgba(30, 58, 95, 0.12) 0%,
-    rgba(212, 175, 55, 0.2) 100%
-  );
+  background: linear-gradient(110deg,
+      rgba(30, 58, 95, 0.12) 0%,
+      rgba(212, 175, 55, 0.2) 100%);
   color: var(--brand-indigo);
   font-weight: 700;
 }
@@ -334,12 +332,10 @@ body,
   width: 100%;
   padding: 10px 14px;
   border-radius: 12px;
-  background: linear-gradient(
-    110deg,
-    rgba(30, 58, 95, 0.08) 0%,
-    rgba(212, 175, 55, 0.2) 50%,
-    rgba(30, 58, 95, 0.08) 100%
-  );
+  background: linear-gradient(110deg,
+      rgba(30, 58, 95, 0.08) 0%,
+      rgba(212, 175, 55, 0.2) 50%,
+      rgba(30, 58, 95, 0.08) 100%);
   border: 1px solid rgba(212, 175, 55, 0.55);
   color: #152b47;
   font-size: 0.84rem;
@@ -713,11 +709,9 @@ body,
 .atelier-post-tag {
   padding: 3px 10px;
   border-radius: 999px;
-  background: linear-gradient(
-    110deg,
-    rgba(30, 58, 95, 0.1) 0%,
-    rgba(212, 175, 55, 0.2) 100%
-  );
+  background: linear-gradient(110deg,
+      rgba(30, 58, 95, 0.1) 0%,
+      rgba(212, 175, 55, 0.2) 100%);
   color: var(--brand-violet);
   font-size: 0.72rem;
   font-weight: 700;
@@ -1018,11 +1012,9 @@ body,
 .sidebar-reviews-card {
   width: 100%;
   border-radius: 12px;
-  background: linear-gradient(
-    135deg,
-    rgba(20, 108, 67, 0.08) 0%,
-    rgba(212, 175, 55, 0.14) 100%
-  );
+  background: linear-gradient(135deg,
+      rgba(20, 108, 67, 0.08) 0%,
+      rgba(212, 175, 55, 0.14) 100%);
   border: 1px solid rgba(20, 108, 67, 0.34);
   box-shadow: 0 6px 16px rgba(21, 43, 71, 0.07);
   overflow: hidden;
@@ -1232,11 +1224,9 @@ body,
   padding: 11px 12px;
   border-radius: 12px;
   text-align: left;
-  background: linear-gradient(
-    135deg,
-    rgba(30, 58, 95, 0.07) 0%,
-    rgba(212, 175, 55, 0.14) 100%
-  );
+  background: linear-gradient(135deg,
+      rgba(30, 58, 95, 0.07) 0%,
+      rgba(212, 175, 55, 0.14) 100%);
   border: 1px solid rgba(212, 175, 55, 0.5);
   box-shadow: 0 6px 16px rgba(21, 43, 71, 0.07);
 }
@@ -2406,12 +2396,10 @@ body,
   width: 100%;
   padding: 11px 15px;
   border-radius: 12px;
-  background: linear-gradient(
-    110deg,
-    rgba(212, 175, 55, 0.14) 0%,
-    rgba(255, 255, 255, 0.95) 52%,
-    rgba(30, 58, 95, 0.08) 100%
-  );
+  background: linear-gradient(110deg,
+      rgba(212, 175, 55, 0.14) 0%,
+      rgba(255, 255, 255, 0.95) 52%,
+      rgba(30, 58, 95, 0.08) 100%);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
   display: flex;
@@ -2455,6 +2443,32 @@ body,
 .mp-installment-compact .mp-installment-copy {
   font-size: 0.76rem;
 }
+
+.sidebar-reviews-centered-count {
+  width: 100%;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.sidebar-reviews-body .store-reviews-header {
+  align-items: center;
+  text-align: center;
+}
+
+.sidebar-reviews-body .store-reviews-summary-pill {
+  justify-content: center;
+}
+
+.sidebar-reviews-body .store-reviews-empty {
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 
 @media (max-width: 768px) {
   .mp-installment-banner {
