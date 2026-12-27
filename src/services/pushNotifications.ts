@@ -75,10 +75,14 @@ export async function subscribeDeviceToPush(
   userId?: string | null
 ): Promise<{ ok: boolean; subscribed?: boolean; message?: string }> {
   const normalizedKey = normalizeVapidKey(VAPID_PUBLIC_KEY);
+  const keyPreview = normalizedKey
+    ? `${normalizedKey.slice(0, 6)}...${normalizedKey.slice(-6)} (len:${normalizedKey.length})`
+    : "vazia";
+
   if (!normalizedKey) {
     return {
       ok: false,
-      message: "Chave pública VAPID (VITE_VAPID_PUBLIC_KEY) não configurada.",
+      message: `Chave pública VAPID (VITE_VAPID_PUBLIC_KEY) não configurada. | Chave: ${keyPreview}`,
     };
   }
 
@@ -90,8 +94,7 @@ export async function subscribeDeviceToPush(
   ) {
     return {
       ok: false,
-      message:
-        "Este navegador não suporta notificações push. No iPhone/iPad, adicione o site à Tela de Início.",
+      message: `Este navegador não suporta notificações push. No iPhone/iPad, adicione o site à Tela de Início. | Chave: ${keyPreview}`,
     };
   }
 
@@ -167,13 +170,25 @@ export async function subscribeDeviceToPush(
       message: "Notificações ativadas neste aparelho!",
     };
   } catch (err) {
-    const message =
+    const rawMsg =
       err instanceof Error
         ? err.message
-        : "Não foi possível ativar as notificações neste aparelho.";
+        : typeof err === "string"
+        ? err
+        : JSON.stringify(err);
+
+    const hasPushManager =
+      typeof window !== "undefined" && "PushManager" in window;
+    const isStandalone =
+      typeof window !== "undefined" &&
+      (window.matchMedia?.("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true);
+
     return {
       ok: false,
-      message,
+      message: `${rawMsg} | Chave: ${keyPreview} | PushManager: ${
+        hasPushManager ? "sim" : "não"
+      } | Standalone: ${isStandalone ? "sim" : "não"}`,
     };
   }
 }

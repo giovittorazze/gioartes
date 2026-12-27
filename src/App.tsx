@@ -1624,7 +1624,7 @@ export function App() {
                 <span className="artist-shipping-label">Entrega local</span>
                 <strong>
                   Frete para qualquer lugar de <u>Uberaba</u> <br />
-                  R\$ 25,00
+                  R$ 25,00
                 </strong>
               </div>
             </div>
