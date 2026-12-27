@@ -1,0 +1,206 @@
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string;
+
+export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+
+  return outputArray;
+}
+
+export async function ensureServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    return null;
+  }
+
+  const existing = await navigator.serviceWorker.getRegistration();
+  if (existing) {
+    return existing;
+  }
+
+  return await navigator.serviceWorker.register("/sw.js");
+}
+
+export async function isPushSubscribedOnDevice(): Promise<boolean> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return false;
+  }
+
+  try {
+    const registration =
+      (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.ready);
+    if (!registration) return false;
+    const subscription = await registration.pushManager.getSubscription();
+    return Boolean(subscription);
+  } catch {
+    return false;
+  }
+}
+
+export async function subscribeDeviceToPush(
+  userId?: string | null
+): Promise<{ ok: boolean; subscribed?: boolean; message?: string }> {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PUBLIC_KEY.trim()) {
+    return {
+      ok: false,
+      message: "Chave pública VAPID (VITE_VAPID_PUBLIC_KEY) não configurada.",
+    };
+  }
+
+  if (
+    typeof window === "undefined" ||
+    !("Notification" in window) ||
+    !("serviceWorker" in navigator) ||
+    !("PushManager" in window)
+  ) {
+    return {
+      ok: false,
+      message:
+        "Este navegador não suporta notificações push. No iPhone/iPad, adicione o site à Tela de Início.",
+    };
+  }
+
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    return {
+      ok: false,
+      message: "Permissão de notificação negada no navegador ou aparelho.",
+    };
+  }
+
+  const registration = await ensureServiceWorkerRegistration();
+  if (!registration) {
+    return {
+      ok: false,
+      message: "Não foi possível registrar o Service Worker.",
+    };
+  }
+
+  await navigator.serviceWorker.ready;
+
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY.trim()),
+    });
+  }
+
+  const json = subscription.toJSON();
+  const endpoint = json.endpoint;
+  const p256dh = json.keys?.p256dh;
+  const auth = json.keys?.auth;
+
+  if (!endpoint || !p256dh || !auth) {
+    return {
+      ok: false,
+      message: "A assinatura push gerada pelo navegador veio incompleta.",
+    };
+  }
+
+  const now = new Date().toISOString();
+  const subId = `push_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const row: Record<string, unknown> = {
+    id: subId,
+    user_id: userId ?? null,
+    endpoint,
+    p256dh,
+    auth,
+    user_agent: typeof navigator !== "undefined" ? navigator.userAgent : null,
+    created_at: now,
+    updated_at: now,
+  };
+
+  const { error } = await supabase
+    .from("push_subscriptions")
+    .upsert(row, { onConflict: "endpoint" });
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Erro ao salvar assinatura no banco: ${error.message}`,
+    };
+  }
+
+  return {
+    ok: true,
+    subscribed: true,
+    message: "Notificações ativadas neste aparelho!",
+  };
+}
+
+export async function unsubscribeDeviceFromPush(): Promise<{
+  ok: boolean;
+  subscribed?: boolean;
+  message?: string;
+}> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    return { ok: true, subscribed: false };
+  }
+
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  const endpoint = subscription?.endpoint;
+
+  if (subscription) {
+    await subscription.unsubscribe();
+  }
+
+  if (endpoint) {
+    const { error } = await supabase
+      .from("push_subscriptions")
+      .delete()
+      .eq("endpoint", endpoint);
+
+    if (error) {
+      return {
+        ok: false,
+        subscribed: true,
+        message: `Erro ao remover assinatura: ${error.message}`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    subscribed: false,
+    message: "Notificações desativadas neste aparelho.",
+  };
+}
+
+export async function broadcastPushNotification(params: {
+  title: string;
+  body: string;
+  type?: string;
+  page?: string;
+  url?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase.functions.invoke("send-push-notifications", {
+    body: {
+      type: params.type ?? "general",
+      title: params.title,
+      body: params.body,
+      page: params.page ?? "home",
+      url: params.url ?? "/",
+    },
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true };
+}
