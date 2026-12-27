@@ -532,7 +532,7 @@ export function App() {
   };
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => {});
+    ensureServiceWorkerRegistration().catch(() => { });
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -819,15 +819,24 @@ export function App() {
   };
 
   const handleEnablePushNotifications = async () => {
-    const res = await subscribeDeviceToPush(currentUser?.id ?? null);
-    setPushStatusMessage(
-      res.message ??
+    setUpdatePopupOpen(true);
+    setPushStatusMessage("Ativando notificações neste aparelho...");
+
+    try {
+      const res = await subscribeDeviceToPush(currentUser?.id ?? null);
+      setPushStatusMessage(
+        res.message ??
         (res.ok
           ? "Notificações ativadas neste aparelho!"
           : "Não foi possível ativar as notificações.")
-    );
-    if (res.ok) {
-      setIsPushEnabled(true);
+      );
+      if (res.ok) {
+        setIsPushEnabled(true);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Erro ao ativar notificações no aparelho.";
+      setPushStatusMessage(msg);
     }
   };
 
@@ -835,9 +844,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-        (res.ok
-          ? "Notificações desativadas neste aparelho."
-          : "Não foi possível desativar as notificações.")
+      (res.ok
+        ? "Notificações desativadas neste aparelho."
+        : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -864,17 +873,17 @@ export function App() {
     const updatedCart = exists
       ? cartItems
       : [
-          ...cartItems,
-          {
-            artId: art.id,
-            title: art.title,
-            price: art.price,
-            priceValue: art.priceValue,
-            cover: art.cover,
-            measures: art.measures,
-            quantity: 1,
-          },
-        ];
+        ...cartItems,
+        {
+          artId: art.id,
+          title: art.title,
+          price: art.price,
+          priceValue: art.priceValue,
+          cover: art.cover,
+          measures: art.measures,
+          quantity: 1,
+        },
+      ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -1135,10 +1144,10 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-        id: currentUser.id,
-        name: currentUser.fullName,
-        avatarUrl: currentUser.avatarUrl,
-      }
+      id: currentUser.id,
+      name: currentUser.fullName,
+      avatarUrl: currentUser.avatarUrl,
+    }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -1342,9 +1351,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "gallery" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -1355,9 +1363,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "atelier" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -1432,9 +1439,8 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${
-                            isAvailable ? "status-available" : "status-sold"
-                          }`}
+                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
+                            }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -1477,9 +1483,8 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${
-                                isInCart ? "in-cart" : ""
-                              }`}
+                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
+                                }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -1500,9 +1505,8 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${
-                              isLiked ? "liked" : ""
-                            } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${isLiked ? "liked" : ""
+                              } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
