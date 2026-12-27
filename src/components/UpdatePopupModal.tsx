@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { StoreNotificationItem } from "../services/notifications";
 
 interface UpdatePopupModalProps {
@@ -22,6 +23,11 @@ const primaryBtnStyle = {
   cursor: "pointer",
 };
 
+const isIphoneOrIpadNotice = (msg: string | null) =>
+  Boolean(msg && msg.toLowerCase().includes("tela de início"));
+
+const iphoneGuideImageSrc = `${import.meta.env.BASE_URL}instrucoes-iphone-tela-inicio.png`;
+
 export function UpdatePopupModal({
   isOpen,
   items,
@@ -32,7 +38,12 @@ export function UpdatePopupModal({
   onNavigate,
   onDismiss,
 }: UpdatePopupModalProps) {
+  const [showIosGuide, setShowIosGuide] = useState(false);
+
   if (!isOpen) return null;
+
+  const showGuideButton =
+    showIosGuide || isIphoneOrIpadNotice(pushStatusMessage);
 
   return (
     <div
@@ -129,12 +140,117 @@ export function UpdatePopupModal({
               padding: "10px 12px",
               borderRadius: 10,
               marginBottom: 12,
-              background: "#ecfdf5",
-              color: "#065f46",
+              background: isIphoneOrIpadNotice(pushStatusMessage)
+                ? "#fffbeb"
+                : "#ecfdf5",
+              color: isIphoneOrIpadNotice(pushStatusMessage)
+                ? "#92400e"
+                : "#065f46",
+              border: isIphoneOrIpadNotice(pushStatusMessage)
+                ? "1px solid #fcd34d"
+                : "none",
               fontSize: 13,
+              display: "grid",
+              gap: 8,
             }}
           >
-            {pushStatusMessage}
+            <span>{pushStatusMessage}</span>
+
+            {showGuideButton && (
+              <button
+                type="button"
+                onClick={() => setShowIosGuide((prev) => !prev)}
+                style={{
+                  justifySelf: "start",
+                  padding: "7px 12px",
+                  borderRadius: 8,
+                  border: "1px solid #b45309",
+                  background: "#ffffff",
+                  color: "#92400e",
+                  fontWeight: 600,
+                  fontSize: 12,
+                  cursor: "pointer",
+                }}
+              >
+                {showIosGuide
+                  ? "Ocultar instruções com foto"
+                  : "Ver instruções com foto"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {showIosGuide && (
+          <div
+            style={{
+              border: "1px solid #e4dfd5",
+              borderRadius: 12,
+              padding: 12,
+              marginBottom: 14,
+              background: "#faf8f4",
+              display: "grid",
+              gap: 10,
+            }}
+          >
+            <strong style={{ fontSize: 14, color: "#1b4332" }}>
+              Como adicionar à Tela de Início (iPhone / iPad)
+            </strong>
+
+            <ol
+              style={{
+                margin: 0,
+                paddingLeft: 18,
+                fontSize: 13,
+                color: "#333",
+                display: "grid",
+                gap: 6,
+              }}
+            >
+              <li>
+                <strong>Passo 1:</strong> No Safari, toque no botão da barra
+                inferior esquerda indicado na imagem.
+              </li>
+              <li>
+                <strong>Passo 2:</strong> Toque em <strong>Compartilhar</strong>.
+              </li>
+              <li>
+                <strong>Passo 3:</strong> Role e toque em{" "}
+                <strong>Adicionar à Tela de Início</strong>.
+              </li>
+              <li>
+                <strong>Passo 4:</strong> Toque em <strong>Adicionar</strong> no
+                canto superior direito e abra o site pelo novo ícone na Tela
+                de Início para ativar as notificações.
+              </li>
+            </ol>
+
+            <img
+              src={iphoneGuideImageSrc}
+              alt="Passo a passo para adicionar à Tela de Início no iPhone"
+              style={{
+                width: "100%",
+                maxHeight: 240,
+                objectFit: "contain",
+                borderRadius: 8,
+                border: "1px solid #e4dfd5",
+                background: "#ffffff",
+              }}
+            />
+
+            <a
+              href={iphoneGuideImageSrc}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                justifySelf: "start",
+                fontSize: 12,
+                fontWeight: 600,
+                color: "#1b4332",
+                textDecoration: "underline",
+              }}
+            >
+              Abrir imagem em tamanho ampliado
+            </a>
           </div>
         )}
 
