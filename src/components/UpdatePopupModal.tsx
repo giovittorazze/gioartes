@@ -26,6 +26,21 @@ const primaryBtnStyle = {
 const isIphoneOrIpadNotice = (msg: string | null) =>
   Boolean(msg && msg.toLowerCase().includes("tela de início"));
 
+const isErrorNotice = (msg: string | null) => {
+  if (!msg) return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("erro") ||
+    lower.includes("negada") ||
+    lower.includes("inválida") ||
+    lower.includes("não foi possível") ||
+    lower.includes("não configurada") ||
+    lower.includes("não suporta") ||
+    lower.includes("incompleta") ||
+    lower.includes("p-256")
+  );
+};
+
 const iphoneGuideImageSrc = `${import.meta.env.BASE_URL}instrucoes-iphone-tela-inicio.png`;
 
 export function UpdatePopupModal({
@@ -44,6 +59,17 @@ export function UpdatePopupModal({
 
   const showGuideButton =
     showIosGuide || isIphoneOrIpadNotice(pushStatusMessage);
+
+  const isIos = isIphoneOrIpadNotice(pushStatusMessage);
+  const isErr = !isIos && isErrorNotice(pushStatusMessage);
+
+  const statusBg = isIos ? "#fffbeb" : isErr ? "#fef2f2" : "#ecfdf5";
+  const statusColor = isIos ? "#92400e" : isErr ? "#991b1b" : "#065f46";
+  const statusBorder = isIos
+    ? "1px solid #fcd34d"
+    : isErr
+    ? "1px solid #fecaca"
+    : "1px solid #a7f3d0";
 
   return (
     <div
@@ -136,20 +162,18 @@ export function UpdatePopupModal({
 
         {pushStatusMessage && (
           <div
+            role="status"
             style={{
               padding: "10px 12px",
               borderRadius: 10,
               marginBottom: 12,
-              background: isIphoneOrIpadNotice(pushStatusMessage)
-                ? "#fffbeb"
-                : "#ecfdf5",
-              color: isIphoneOrIpadNotice(pushStatusMessage)
-                ? "#92400e"
-                : "#065f46",
-              border: isIphoneOrIpadNotice(pushStatusMessage)
-                ? "1px solid #fcd34d"
-                : "none",
+              background: statusBg,
+              color: statusColor,
+              border: statusBorder,
               fontSize: 13,
+              lineHeight: 1.45,
+              whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
               display: "grid",
               gap: 8,
             }}
