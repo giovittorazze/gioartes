@@ -53,6 +53,14 @@ function inspectAndConvertVapidKey(base64String: string): {
   return { bytes: outputArray, byte0Hex };
 }
 
+function getIosInstructionsMessage(): string {
+  return (
+    "No iPhone ou iPad, as notificações push funcionam pelo app na Tela de Início: " +
+    "toque no botão Compartilhar (ou menu do navegador), escolha 'Adicionar à Tela de Início', " +
+    "abra o site pelo novo ícone e toque em 'Receber notificações'."
+  );
+}
+
 export async function ensureServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
     return null;
@@ -91,16 +99,23 @@ export async function subscribeDeviceToPush(
   userId?: string | null
 ): Promise<{ ok: boolean; subscribed?: boolean; message?: string }> {
   const normalizedKey = normalizeVapidKey(VAPID_PUBLIC_KEY);
-  const keyPreview = normalizedKey
-    ? `${normalizedKey.slice(0, 6)}...${normalizedKey.slice(-6)} (len:${normalizedKey.length})`
-    : "vazia";
 
   if (!normalizedKey) {
     return {
       ok: false,
-      message: `Chave pública VAPID (VITE_VAPID_PUBLIC_KEY) não configurada. | Chave: ${keyPreview}`,
+      message:
+        "Não foi possível ativar as notificações agora. Tente novamente mais tarde.",
     };
   }
+
+  const isStandalone =
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true);
+
+  const isIos =
+    typeof navigator !== "undefined" &&
+    /iPad|iPhone|iPod/.test(navigator.userAgent);
 
   if (
     typeof window === "undefined" ||
@@ -110,22 +125,29 @@ export async function subscribeDeviceToPush(
   ) {
     return {
       ok: false,
-      message: `Este navegador não suporta notificações push. No iPhone/iPad, adicione o site ao Ecrã Principal. | Chave: ${keyPreview}`,
+      message: isIos && !isStandalone
+        ? getIosInstructionsMessage()
+        : "Este navegador não suporta notificações push. Tente abrir em um navegador compatível ou adicionar o site à Tela de Início.",
     };
   }
 
-  let convertedKeyInfo = "bytes:?, byte0:?";
+  if (isIos && !isStandalone) {
+    return {
+      ok: false,
+      message: getIosInstructionsMessage(),
+    };
+  }
 
   try {
-    const { bytes: applicationServerKey, byte0Hex } =
+    const { bytes: applicationServerKey } =
       inspectAndConvertVapidKey(normalizedKey);
-    convertedKeyInfo = `bytes:${applicationServerKey.length}, byte0:${byte0Hex}`;
 
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
       return {
         ok: false,
-        message: "Permissão de notificação negada no navegador ou aparelho.",
+        message:
+          "Permissão de notificação não concedida. Para receber avisos, permita notificações nas configurações do aparelho ou do navegador.",
       };
     }
 
@@ -133,7 +155,8 @@ export async function subscribeDeviceToPush(
     if (!registration) {
       return {
         ok: false,
-        message: "Não foi possível registar o Service Worker.",
+        message:
+          "Não foi possível preparar o serviço de notificações. Recarregue a página e tente novamente.",
       };
     }
 
@@ -162,7 +185,8 @@ export async function subscribeDeviceToPush(
     if (!endpoint || !p256dh || !auth) {
       return {
         ok: false,
-        message: "A subscrição push gerada pelo navegador veio incompleta.",
+        message:
+          "Não foi possível concluir a inscrição de notificações. Tente novamente.",
       };
     }
 
@@ -187,7 +211,8 @@ export async function subscribeDeviceToPush(
     if (error) {
       return {
         ok: false,
-        message: `Erro ao guardar subscrição na base de dados: ${error.message}`,
+        message:
+          "Não foi possível salvar sua preferência de notificações. Tente novamente em instantes.",
       };
     }
 
@@ -196,28 +221,12 @@ export async function subscribeDeviceToPush(
       subscribed: true,
       message: "Notificações ativadas neste aparelho!",
     };
-  } catch (err) {
-    const errName =
-      err instanceof Error && err.name ? `${err.name}: ` : "";
-    const rawMsg =
-      err instanceof Error
-        ? err.message
-        : typeof err === "string"
-        ? err
-        : JSON.stringify(err);
-
-    const hasPushManager =
-      typeof window !== "undefined" && "PushManager" in window;
-    const isStandalone =
-      typeof window !== "undefined" &&
-      (window.matchMedia?.("(display-mode: standalone)").matches ||
-        (navigator as Navigator & { standalone?: boolean }).standalone === true);
-
+  } catch {
     return {
       ok: false,
-      message: `${errName}${rawMsg} | Chave: ${keyPreview} (${convertedKeyInfo}) | PushManager: ${
-        hasPushManager ? "sim" : "não"
-      } | Standalone: ${isStandalone ? "sim" : "não"}`,
+      message: isIos
+        ? getIosInstructionsMessage()
+        : "Não foi possível ativar as notificações neste navegador. Verifique as permissões e tente novamente.",
     };
   }
 }
@@ -250,7 +259,8 @@ export async function unsubscribeDeviceFromPush(): Promise<{
         return {
           ok: false,
           subscribed: true,
-          message: `Erro ao remover subscrição: ${error.message}`,
+          message:
+            "Não foi possível desativar as notificações agora. Tente novamente.",
         };
       }
     }
@@ -260,14 +270,11 @@ export async function unsubscribeDeviceFromPush(): Promise<{
       subscribed: false,
       message: "Notificações desativadas neste aparelho.",
     };
-  } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Erro ao desativar notificações neste aparelho.";
+  } catch {
     return {
       ok: false,
-      message,
+      message:
+        "Não foi possível desativar as notificações neste aparelho.",
     };
   }
 }
