@@ -151,7 +151,7 @@ export async function subscribeDeviceToPush(
 
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey,
+      applicationServerKey: applicationServerKey.buffer,
     });
 
     const json = subscription.toJSON();
@@ -197,6 +197,8 @@ export async function subscribeDeviceToPush(
       message: "Notificações ativadas neste aparelho!",
     };
   } catch (err) {
+    const errName =
+      err instanceof Error && err.name ? `${err.name}: ` : "";
     const rawMsg =
       err instanceof Error
         ? err.message
@@ -213,7 +215,7 @@ export async function subscribeDeviceToPush(
 
     return {
       ok: false,
-      message: `${rawMsg} | Chave: ${keyPreview} (${convertedKeyInfo}) | PushManager: ${
+      message: `${errName}${rawMsg} | Chave: ${keyPreview} (${convertedKeyInfo}) | PushManager: ${
         hasPushManager ? "sim" : "não"
       } | Standalone: ${isStandalone ? "sim" : "não"}`,
     };
