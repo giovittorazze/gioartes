@@ -12,14 +12,16 @@ import { ReviewsSection } from "./components/ReviewsSection";
 import { UpdatePopupModal } from "./components/UpdatePopupModal";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
 import {
-  disablePushForRegisteredUser,
-  enablePushForRegisteredUser,
   fetchUnreadStoreNotifications,
-  isPushSubscribedOnDevice,
   markNotificationsAsSeen,
-  registerAppServiceWorker,
   type StoreNotificationItem,
 } from "./services/notifications";
+import {
+  ensureServiceWorkerRegistration,
+  isPushSubscribedOnDevice,
+  subscribeDeviceToPush,
+  unsubscribeDeviceFromPush,
+} from "./services/pushNotifications";
 import {
   calculateReviewSummary,
   fetchStoreReviews,
@@ -112,7 +114,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Representação da ascensão energética e do despertar da força interior do personagem Goku em sua forma de Super Saiyajin 3. Cada traço e detalhe da obra simboliza a determinação, coragem e superação de limites, uma obra única para quem gosta do tema!",
-    price: "R$ 780,00",
+    price: "R\$ 780,00",
     priceValue: 780,
     status: "disponivel",
     cover: assetUrl("/artes/gokussj3.JPEG"),
@@ -134,7 +136,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "80x80cm x 3mm",
     description:
       "Portal circular de fé, acolhimento e proteção espiritual pintado ponto a ponto com intenção sagrada. Nossa Senhora de Aparecida é o espelho da ternura de Deus que caminha e abraça cada filho e transforma a nossa realidade social. Ela é a mais bela inspiração para o nosso compromisso com a justiça e com a fraternidade.",
-    price: "R$ 900,00",
+    price: "R\$ 900,00",
     priceValue: 900,
     status: "disponivel",
     cover: assetUrl("/artes/nsaparecida.JPEG"),
@@ -154,7 +156,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Sintonizada com as águas sagradas do mar, esta mandala evoca limpeza emocional, cura profunda e proteção materna. Seus tons e formas conduzem a energia da calmaria, renovando os sentimentos e equilibrando o lar. Iemanjá rege a maternidade, a família, a proteção dos lares e o equilíbrio emocional. É a senhora que cuida, que zela, que defende os seus como uma mãe defende a cria.",
-    price: "R$ 600,00",
+    price: "R\$ 600,00",
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/iemanja.JPEG"),
@@ -174,7 +176,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Canalização das águas doces que trazem prosperidade, amor-próprio e doçura para o caminho. Seu brilho simbólico desperta a abundância, a beleza interior e a delicadeza das energias que nutrem a alma. Oxum, a senhora das cachoeiras, da maternidade e da doçura, é a mãe que protege, que acalenta e que ensina com amor.",
-    price: "R$ 600,00",
+    price: "R\$ 600,00",
     priceValue: 600,
     status: "vendida",
     cover: assetUrl("/artes/mamaeoxum.JPEG"),
@@ -194,7 +196,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Obra inspirada no sagrado feminino, na sabedoria ancestral e no poder da transformação interior. Irradia coragem, compaixão e verdade espiritual, acolhendo quem busca conexão profunda com a própria essência. Maria Madalena é símbolo de fé inabalável, arrependimento e missão, mostrando que a graça de Deus pode transformar completamente a vida, independentemente do passado",
-    price: "R$ 600,00",
+    price: "R\$ 600,00",
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/mariamadalena.JPEG"),
@@ -214,7 +216,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "55x55cm x 3mm",
     description:
       "Guardião dos caminhos e da proteção firme, esta mandala simboliza abertura de estradas e firmeza espiritual. Sua vibração atua como escudo energético, trazendo clareza, justiça e direcionamento seguro.",
-    price: "R$ 580,00",
+    price: "R\$ 580,00",
     priceValue: 580,
     status: "disponivel",
     cover: assetUrl("/artes/exutrancaruas.JPEG"),
@@ -234,7 +236,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "80cm de altura - 10x10cm cada peça",
     description:
       "Um elo sutil entre o céu e a terra que movimenta as forças da natureza e a energia dos Orixás. Cada face honra o equilíbrio elemental, purificando o ambiente com leveza, movimento e ancestralidade.",
-    price: "R$ 480,00",
+    price: "R\$ 480,00",
     priceValue: 480,
     status: "disponivel",
     cover: assetUrl("/artes/mobileorixas_frente.JPEG"),
@@ -260,7 +262,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "110cm de altura - 9x9cm cada peça",
     description:
       "Instrumento de alinhamento energético que integra os sete centros de força à luz dos Mestres Ascensionados. Ao girar suavemente, harmoniza os corpos sutis e favorece a elevação espiritual e a meditação.",
-    price: "R$ 800,00",
+    price: "R\$ 800,00",
     priceValue: 800,
     status: "vendida",
     cover: assetUrl("/artes/mobilefraternidadebranca_frente.JPEG"),
@@ -296,7 +298,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A4) 21 cm x 29,7 cm",
     description:
       "Arquétipo de liberdade, nobreza e força em movimento contínuo. Cada linha captura o espírito indomável do animal de poder, inspirando coragem, determinação e confiança para seguir o próprio destino.",
-    price: "R$ 520,00",
+    price: "R\$ 520,00",
     priceValue: 520,
     status: "disponivel",
     cover: assetUrl("/artes/cavalo.JPEG"),
@@ -317,7 +319,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Mensageiro da alegria, da leveza e das boas vibrações que anunciam um novo ciclo. Sua energia solar ilumina o ambiente, despertando criatividade, esperança e a harmonia da expressão verdadeira.",
-    price: "R$ 420,00",
+    price: "R\$ 420,00",
     priceValue: 420,
     status: "disponivel",
     cover: assetUrl("/artes/canarinho.JPEG"),
@@ -338,7 +340,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Símbolo da visão elevada e da conexão direta com o plano espiritual. A águia convida a enxergar além das ilusões do cotidiano, trazendo clareza mental, foco e coragem para alçar voos maiores.",
-    price: "R$ 600,00",
+    price: "R\$ 600,00",
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/aguia.JPEG"),
@@ -359,7 +361,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Invocação de sabedoria, prosperidade e remoção de obstáculos nos caminhos materiais e espirituais. Uma obra que ancora proteção, inteligência intuitiva e boas energias para novos começos.",
-    price: "R$ 900,00",
+    price: "R\$ 900,00",
     priceValue: 900,
     status: "vendida",
     cover: assetUrl("/artes/ganesha.JPEG"),
@@ -379,7 +381,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Símbolo de proteção, coragem e direção espiritual, esta mandala irradia firmeza e equilíbrio para o espaço. O Arcanjo Miguel representa a defesa das energias, o discernimento nos caminhos e a força serena que afasta o que não soma. Uma obra criada para ancorar paz, firmeza e proteção no ambiente.",
-    price: "R$ 600,00",
+    price: "R\$ 600,00",
     priceValue: 600,
     status: "vendida",
     cover: assetUrl("/artes/arcanjo_miguel.JPEG"),
@@ -468,6 +470,7 @@ export function App() {
   const hamburgerRef = useRef<HTMLDivElement | null>(null);
 
   const [artistInfoOpen, setArtistInfoOpen] = useState(false);
+  const [sidebarReviewsExpanded, setSidebarReviewsExpanded] = useState(false);
 
   const [arts, setArts] = useState<ArtItemWithMobileMedia[]>(initialArtItems);
   const [selectedCategory, setSelectedCategory] =
@@ -529,7 +532,7 @@ export function App() {
   };
 
   useEffect(() => {
-    registerAppServiceWorker();
+    ensureServiceWorkerRegistration().catch(() => {});
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -596,6 +599,9 @@ export function App() {
           setPushStatusMessage(null);
           setUpdatePopupOpen(true);
         }
+      } else {
+        const subscribed = await isPushSubscribedOnDevice();
+        if (active) setIsPushEnabled(subscribed);
       }
     })();
 
@@ -669,6 +675,11 @@ export function App() {
     }
     return map;
   }, [storeReviews]);
+
+  const storeReviewSummary = useMemo(
+    () => calculateReviewSummary(storeReviews),
+    [storeReviews]
+  );
 
   const visibleArts =
     selectedCategory === "todas"
@@ -808,25 +819,32 @@ export function App() {
   };
 
   const handleEnablePushNotifications = async () => {
-    if (!currentUser) return;
-    const res = await enablePushForRegisteredUser(currentUser.id);
-    setPushStatusMessage(res.message);
+    const res = await subscribeDeviceToPush(currentUser?.id ?? null);
+    setPushStatusMessage(
+      res.message ??
+        (res.ok
+          ? "Notificações ativadas neste aparelho!"
+          : "Não foi possível ativar as notificações.")
+    );
     if (res.ok) {
       setIsPushEnabled(true);
     }
   };
 
   const handleDisablePushNotifications = async () => {
-    if (!currentUser) return;
-    const res = await disablePushForRegisteredUser(currentUser.id);
-    setPushStatusMessage(res.message);
+    const res = await unsubscribeDeviceFromPush();
+    setPushStatusMessage(
+      res.message ??
+        (res.ok
+          ? "Notificações desativadas neste aparelho."
+          : "Não foi possível desativar as notificações.")
+    );
     if (res.ok) {
       setIsPushEnabled(false);
     }
   };
 
   const handleBellClick = async () => {
-    if (!currentUser) return;
     const subscribed = await isPushSubscribedOnDevice();
     setIsPushEnabled(subscribed);
     setPushStatusMessage(null);
@@ -1123,6 +1141,51 @@ export function App() {
       }
     : null;
 
+  const renderSidebarReviewsCard = () => (
+    <div className="sidebar-reviews-card">
+      <button
+        type="button"
+        className="sidebar-reviews-toggle"
+        onClick={() => setSidebarReviewsExpanded((prev) => !prev)}
+        aria-expanded={sidebarReviewsExpanded}
+      >
+        <span className="sidebar-reviews-icon" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+          </svg>
+        </span>
+
+        <span className="sidebar-reviews-text">
+          <span className="sidebar-reviews-label">Avaliações verificadas</span>
+          <strong>
+            {storeReviewSummary.total > 0
+              ? `${storeReviewSummary.average.toFixed(1)} ★ (${storeReviewSummary.total})`
+              : "Sem avaliações ainda"}
+          </strong>
+        </span>
+
+        <span className="sidebar-reviews-chevron" aria-hidden="true">
+          {sidebarReviewsExpanded ? "−" : "+"}
+        </span>
+      </button>
+
+      {sidebarReviewsExpanded && (
+        <div className="sidebar-reviews-body">
+          <ReviewsSection reviews={storeReviews} compact />
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="app-viewport">
       <header className="top-header">
@@ -1164,22 +1227,24 @@ export function App() {
             </>
           ) : (
             <>
-              {currentUser && (
-                <button
-                  type="button"
-                  className="header-cart-btn"
-                  onClick={handleBellClick}
-                  aria-label="Notificações"
-                  title="Ativar ou desativar notificações"
-                >
-                  <BellIconSvg />
-                  {unreadNotifications.length > 0 && (
-                    <span className="header-cart-badge">
-                      {unreadNotifications.length}
-                    </span>
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                className={`header-cart-btn ${isPushEnabled ? "push-active" : ""}`}
+                onClick={handleBellClick}
+                aria-label="Notificações"
+                title={
+                  isPushEnabled
+                    ? "Notificações ativadas neste aparelho"
+                    : "Ativar ou gerenciar notificações"
+                }
+              >
+                <BellIconSvg />
+                {unreadNotifications.length > 0 && (
+                  <span className="header-cart-badge">
+                    {unreadNotifications.length}
+                  </span>
+                )}
+              </button>
 
               <button
                 type="button"
@@ -1545,14 +1610,12 @@ export function App() {
                 <span className="artist-shipping-label">Entrega local</span>
                 <strong>
                   Frete para qualquer lugar de <u>Uberaba</u> <br />
-                  R$ 25,00
+                  R\$ 25,00
                 </strong>
               </div>
             </div>
 
-            <div className="sidebar-reviews-box">
-              <ReviewsSection reviews={storeReviews} compact />
-            </div>
+            {renderSidebarReviewsCard()}
           </div>
         </aside>
       </div>
@@ -1676,20 +1739,18 @@ export function App() {
                   <span className="artist-shipping-label">Entrega local</span>
                   <strong>
                     Frete para qualquer lugar de <u>Uberaba</u> <br />
-                    R$ 25,00
+                    R\$ 25,00
                   </strong>
                 </div>
               </div>
 
-              <div className="sidebar-reviews-box">
-                <ReviewsSection reviews={storeReviews} compact />
-              </div>
+              {renderSidebarReviewsCard()}
             </div>
           </div>
         </div>
       )}
 
-      {currentUser && !isAdmin && (
+      {!isAdmin && (
         <UpdatePopupModal
           isOpen={updatePopupOpen}
           items={unreadNotifications}
