@@ -57,6 +57,24 @@ function AdminBadge({ compact = false }: { compact?: boolean }) {
   );
 }
 
+function CommentBubbleIconSvg() {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+    </svg>
+  );
+}
+
 export interface AtelierFeedUser {
   id: string;
   name: string;
@@ -93,12 +111,22 @@ interface AtelierFeedProps {
   currentUser: AtelierFeedUser | null;
   onRequireAuth: () => void;
   onOpenUserProfile?: (userId: string) => void;
+  onOpenPostLikes?: (postId: string, postTitle: string) => void;
   onProfileXpUpdated?: (nextXp: number, nextLevel: number) => void;
   onShowXpToast?: (toast: XpToastPayload) => void;
 }
 
 const ATELIER_LIKE_XP = 50;
 const ATELIER_COMMENT_XP = 10;
+
+const LINK_REGEX =
+  /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|com\.br|net|org|io|co|me|gg|tv|app|dev|xyz|link|ly|be|gl|site|store|shop|online|info|biz|br)(?:\/[^\s]*)?/i;
+
+function containsLink(text: string): boolean {
+  const normalized = (text || "").trim();
+  if (!normalized) return false;
+  return LINK_REGEX.test(normalized);
+}
 
 export function formatFullDateAndTime(iso?: string | null): string {
   if (!iso) return "";
@@ -158,6 +186,7 @@ export function AtelierFeed({
   currentUser,
   onRequireAuth,
   onOpenUserProfile,
+  onOpenPostLikes,
   onProfileXpUpdated,
   onShowXpToast,
 }: AtelierFeedProps) {
@@ -467,6 +496,11 @@ export function AtelierFeed({
     const text = commentDraft.trim();
     if (!text || busyPostId === pid) return;
 
+    if (containsLink(text)) {
+      setCommentError("Não é permitido enviar links nos comentários.");
+      return;
+    }
+
     setBusyPostId(pid);
 
     try {
@@ -712,23 +746,47 @@ export function AtelierFeed({
             )}
 
             <div className="art-social-row">
-              <button
-                type="button"
-                className={`art-like-btn ${isLiked ? "liked" : ""}`}
-                disabled={busyPostId === pid}
-                onClick={() => handleLikeClick(pid)}
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                }}
               >
-                <span className="art-like-heart">{isLiked ? "♥" : "♡"}</span>
-                <span>{isLiked ? "Curtido" : "Curtir"}</span>
-                <span className="art-social-count">{postLikes.length}</span>
-              </button>
+                <button
+                  type="button"
+                  className={`art-like-btn ${isLiked ? "liked" : ""}`}
+                  disabled={busyPostId === pid}
+                  onClick={() => handleLikeClick(pid)}
+                  aria-label={
+                    isLiked
+                      ? `Descurtir ${post.title}`
+                      : `Curtir ${post.title}`
+                  }
+                  title={isLiked ? "Remover curtida" : "Curtir"}
+                >
+                  <span className="art-like-heart">{isLiked ? "♥" : "♡"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="art-comment-btn"
+                  onClick={() => onOpenPostLikes?.(pid, post.title)}
+                  aria-label={`Ver quem curtiu ${post.title} (${postLikes.length})`}
+                  title="Ver quem curtiu"
+                >
+                  <span className="art-social-count">{postLikes.length}</span>
+                </button>
+              </div>
 
               <button
                 type="button"
                 className="art-comment-btn"
                 onClick={() => handleOpenCommentsModal(pid)}
+                aria-label={`Comentários (${postComments.length})`}
+                title="Comentários"
               >
-                <span>Comentários</span>
+                <CommentBubbleIconSvg />
                 <span className="art-social-count">{postComments.length}</span>
               </button>
             </div>
@@ -1004,7 +1062,10 @@ export function AtelierFeed({
                     value={commentDraft}
                     maxLength={500}
                     disabled={busyPostId === String(activeCommentsPost.id)}
-                    onChange={(event) => setCommentDraft(event.target.value)}
+                    onChange={(event) => {
+                      setCommentDraft(event.target.value);
+                      if (commentError) setCommentError(null);
+                    }}
                   />
                   <button
                     type="submit"

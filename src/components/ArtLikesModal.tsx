@@ -1,59 +1,71 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../services/supabase";
 import { calculateLevelFromXp } from "../lib/levelSystem";
+import { DEFAULT_USER_AVATAR } from "../services/database";
 import { AvatarWithFrame } from "./AvatarWithFrame";
-import { BadgeIcon } from "./BadgeIcon";
-import { getActiveBadgeForUser } from "../pages/VisitedUserProfilePage";
+
+interface LikeUserItem {
+  userId: string;
+  fullName: string;
+  avatarUrl: string;
+  level: number;
+}
 
 interface ArtLikesModalProps {
+  source: "art" | "atelier";
+  targetId: string | number | null;
+  targetTitle: string;
   isOpen: boolean;
-  artId: string | number;
-  artTitle?: string;
   onClose: () => void;
   onOpenUserProfile?: (userId: string) => void;
 }
 
-interface LikedUserItem {
-  userId: string;
-  fullName: string;
-  avatarUrl: string | null;
-  level: number;
-}
-
-export const ArtLikesModal: React.FC<ArtLikesModalProps> = ({
+export function ArtLikesModal({
+  source,
+  targetId,
+  targetTitle,
   isOpen,
-  artId,
-  artTitle,
   onClose,
   onOpenUserProfile,
-}) => {
-  const [users, setUsers] = useState<LikedUserItem[]>([]);
+}: ArtLikesModalProps) {
+  const [users, setUsers] = useState<LikeUserItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || targetId == null || String(targetId).trim() === "") return;
 
     let active = true;
-    async function loadLikers() {
-      setLoading(true);
-      try {
-        const numericArtId = Number(artId);
-        const { data: likeRows } = await supabase
-          .from("art_likes")
-          .select("user_id")
-          .eq("art_id", numericArtId);
+    setLoading(true);
 
-        const userIds = Array.from(
+    (async () => {
+      try {
+        const tableName =
+          source === "atelier" ? "atelier_post_likes" : "art_likes";
+        const filterColumn = source === "atelier" ? "post_id" : "art_id";
+        const filterValue =
+          source === "atelier" ? String(targetId) : Number(targetId);
+
+        const { data: likeRows, error: likesError } = await supabase
+          .from(tableName)
+          .select("user_id")
+          .eq(filterColumn, filterValue);
+
+        if (!active) return;
+
+        if (likesError || !Array.isArray(likeRows) || likeRows.length === 0) {
+          setUsers([]);
+          return;
+        }
+
+        const uniqueIds = Array.from(
           new Set(
-            (Array.isArray(likeRows) ? likeRows : [])
-              .map((r) => String(r.user_id || ""))
+            likeRows
+              .map((r) => String((r as { user_id?: string }).user_id || ""))
               .filter(Boolean)
           )
         );
 
-        if (!active) return;
-
-        if (userIds.length === 0) {
+        if (uniqueIds.length === 0) {
           setUsers([]);
           return;
         }
@@ -61,34 +73,35 @@ export const ArtLikesModal: React.FC<ArtLikesModalProps> = ({
         const { data: profiles } = await supabase
           .from("profiles")
           .select("id, full_name, avatar_url, xp, level")
-          .in("id", userIds);
+          .in("id", uniqueIds);
 
         if (!active) return;
 
         const profileMap = new Map<
           string,
-          { fullName: string; avatarUrl: string | null; level: number }
+          { fullName: string; avatarUrl: string; level: number }
         >();
 
         if (Array.isArray(profiles)) {
           for (const p of profiles) {
+            const idStr = String(p.id);
             const xpVal = Number(p.xp ?? 0);
             const lvlVal = Number(p.level ?? calculateLevelFromXp(xpVal));
-            profileMap.set(String(p.id), {
+            profileMap.set(idStr, {
               fullName: String(p.full_name || "Membro"),
-              avatarUrl: p.avatar_url || null,
+              avatarUrl: String(p.avatar_url || DEFAULT_USER_AVATAR),
               level: lvlVal,
             });
           }
         }
 
-        const list: LikedUserItem[] = userIds.map((uid) => {
-          const meta = profileMap.get(uid);
+        const list: LikeUserItem[] = uniqueIds.map((uid) => {
+          const prof = profileMap.get(uid);
           return {
             userId: uid,
-            fullName: meta?.fullName || "Membro",
-            avatarUrl: meta?.avatarUrl || null,
-            level: meta?.level ?? 0,
+            fullName: prof?.fullName || "Membro",
+            avatarUrl: prof?.avatarUrl || DEFAULT_USER_AVATAR,
+            level: prof?.level ?? 0,
           };
         });
 
@@ -96,108 +109,133 @@ export const ArtLikesModal: React.FC<ArtLikesModalProps> = ({
       } finally {
         if (active) setLoading(false);
       }
-    }
+    })();
 
-    void loadLikers();
     return () => {
       active = false;
     };
-  }, [isOpen, artId]);
+  }, [isOpen, source, targetId]);
 
-  if (!isOpen) return null;
+  if (!isOpen || targetId == null || String(targetId).trim() === "") {
+    return null;
+  }
 
   return (
     <div
       className="shop-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Quem curtiu esta obra"
+      aria-label={`Curtidas de ${targetTitle}`}
       onClick={onClose}
     >
-      <div className="shop-modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="shop-modal-card"
+        style={{ maxWidth: "440px", width: "100%" }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="shop-modal-header">
-          <h2>
-            Curtidas {artTitle ? `— ${artTitle}` : ""} ({users.length})
-          </h2>
+          <div>
+            <h2>Curtidas</h2>
+            <p
+              style={{
+                margin: "2px 0 0",
+                fontSize: "0.82rem",
+                color: "#64748b",
+              }}
+            >
+              {targetTitle}
+            </p>
+          </div>
           <button
             type="button"
             className="shop-modal-close"
             onClick={onClose}
-            aria-label="Fechar"
+            aria-label="Fechar lista de curtidas"
           >
             ✕
           </button>
         </div>
 
         {loading ? (
-          <p style={{ fontSize: "0.85rem", color: "#64748b" }}>
-            Carregando curtidas...
-          </p>
+          <div className="art-comments-empty">Carregando curtidas...</div>
         ) : users.length === 0 ? (
-          <p style={{ fontSize: "0.85rem", color: "#64748b" }}>
-            Nenhuma curtida registrada nesta obra ainda.
-          </p>
+          <div className="art-comments-empty">
+            Nenhuma curtida registrada ainda.
+          </div>
         ) : (
-          <div className="art-likes-list">
-            {users.map((u) => {
-              const badge = getActiveBadgeForUser(u.userId, u.level);
-
-              return (
-                <div key={u.userId} className="art-like-user-row">
-                  <div className="art-like-user-info">
-                    <AvatarWithFrame
-                      src={u.avatarUrl}
-                      name={u.fullName}
-                      level={u.level}
-                      size="xs"
-                      onClick={
-                        onOpenUserProfile
-                          ? () => {
-                              onClose();
-                              onOpenUserProfile(u.userId);
-                            }
-                          : undefined
-                      }
-                    />
-                    <span className="art-like-user-name">{u.fullName}</span>
-                    {badge && (
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "4px",
-                          padding: "1px 8px",
-                          borderRadius: "999px",
-                          fontSize: "0.7rem",
-                          fontWeight: 700,
-                          backgroundColor: badge.bgTint,
-                          color: badge.accentColor,
-                        }}
-                      >
-                        <BadgeIcon badgeId={badge.id} size={14} />
-                        <span>{badge.title}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {onOpenUserProfile && (
-                    <button
-                      type="button"
-                      className="art-comment-btn"
-                      onClick={() => {
-                        onClose();
-                        onOpenUserProfile(u.userId);
-                      }}
-                    >
-                      Ver perfil
-                    </button>
-                  )}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "10px",
+              maxHeight: "55vh",
+              overflowY: "auto",
+            }}
+          >
+            {users.map((u) => (
+              <div
+                key={u.userId}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  padding: "8px 10px",
+                  borderRadius: "12px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    minWidth: 0,
+                  }}
+                >
+                  <AvatarWithFrame
+                    src={u.avatarUrl}
+                    name={u.fullName}
+                    level={u.level}
+                    size="sm"
+                    onClick={
+                      onOpenUserProfile
+                        ? () => {
+                            onClose();
+                            onOpenUserProfile(u.userId);
+                          }
+                        : undefined
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="comment-author-btn"
+                    onClick={() => {
+                      onClose();
+                      onOpenUserProfile?.(u.userId);
+                    }}
+                    style={{ textAlign: "left" }}
+                  >
+                    {u.fullName}
+                  </button>
                 </div>
-              );
-            })}
+
+                <span
+                  style={{
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    color: "#64748b",
+                    flexShrink: 0,
+                  }}
+                >
+                  Nv. {u.level}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>
     </div>
   );
-};
+}

@@ -1,5 +1,12 @@
 import { supabase } from "./supabaseClient";
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_REGEX.test(value.trim());
+}
+
 export type OrderReview = {
   id: string;
   order_id: string;
@@ -39,6 +46,10 @@ export async function createOrderReview(input: CreateOrderReviewInput): Promise<
     };
   }
 
+  const normalizedUserId = isValidUuid(input.userId)
+    ? input.userId.trim()
+    : null;
+
   const cleanComment = (input.comment || "").trim();
   const normalizedArtworkId =
     input.artworkId !== undefined && input.artworkId !== null
@@ -50,7 +61,7 @@ export async function createOrderReview(input: CreateOrderReviewInput): Promise<
     .insert({
       order_id: input.orderId,
       artwork_id: normalizedArtworkId,
-      user_id: input.userId,
+      user_id: normalizedUserId,
       author_name: (input.authorName || "Cliente").trim(),
       rating: cleanRating,
       comment: cleanComment || null,
@@ -82,13 +93,15 @@ export async function createOrderReview(input: CreateOrderReviewInput): Promise<
   };
 }
 
-export async function fetchUserReviewedOrderIds(userId: string): Promise<string[]> {
-  if (!userId) return [];
+export async function fetchUserReviewedOrderIds(
+  userId: string
+): Promise<string[]> {
+  if (!isValidUuid(userId)) return [];
 
   const { data, error } = await supabase
     .from("order_reviews")
     .select("order_id")
-    .eq("user_id", userId);
+    .eq("user_id", userId.trim());
 
   if (error) {
     console.error("Erro ao buscar pedidos avaliados:", error);

@@ -1,49 +1,61 @@
-export type CategoryFilter = "todas" | "desenhos" | "mandalas" | "mobiles";
-
+export type ArtCategory = "desenhos" | "mandalas" | "mobiles";
+export type CategoryFilter = "todas" | ArtCategory;
 export type ArtStatus = "disponivel" | "vendida";
-
 export type ShippingOption = "uberaba" | "correios";
-
+export type PaymentMethod = "pix" | "credit_card";
 export type OrderDeliveryStatus = "pendente" | "entregue";
-
-export type ShippingPackageFormat = "box" | "roll" | "envelope";
+export type CouponType = "discount" | "shipping";
+export type CouponStatus = "available" | "used";
 
 export interface ArtShippingSpec {
   weightKg: number;
   widthCm: number;
   heightCm: number;
   lengthCm: number;
-  format?: ShippingPackageFormat;
+  format?: "box" | "roll" | "packet";
   declaredValue?: boolean;
   isFragile?: boolean;
-}
-
-export interface ShippingQuoteOption {
-  id: string;
-  serviceName: string;
-  price: number;
-  deliveryDays: number;
-  isEstimated?: boolean;
-}
-
-export interface ArtMedia {
-  type: "image" | "video";
-  src: string;
-  mobileSrc?: string;
 }
 
 export interface ArtItem {
   id: number;
   title: string;
-  category: Exclude<CategoryFilter, "todas">;
+  category: ArtCategory;
   measures: string;
   description: string;
   price: string;
   priceValue: number;
   status: ArtStatus;
   cover: string;
-  media: ArtMedia[];
   shippingSpec?: ArtShippingSpec;
+  media: Array<
+    | { type: "image"; src: string }
+    | { type: "video"; src: string; mobileSrc?: string }
+  >;
+}
+
+export interface UserCoupon {
+  id: string;
+  userId: string;
+  type: CouponType;
+  title: string;
+  description: string;
+  amount: number;
+  sourceKey: string;
+  firstPurchaseOnly: boolean;
+  minLevel: number;
+  status: CouponStatus;
+  usedOrderId?: string | null;
+  usedAt?: string | null;
+  createdAt: string;
+}
+
+export interface AppliedCouponsSummary {
+  discountCouponId?: string | null;
+  shippingCouponId?: string | null;
+  discountCouponAmount?: number;
+  shippingCouponAmount?: number;
+  eligibleSubtotal?: number;
 }
 
 export interface UserAddress {
@@ -54,68 +66,59 @@ export interface UserAddress {
   neighborhood: string;
   city?: string;
   state?: string;
-  cityState?: string;
+  cityState: string;
 }
 
 export interface UserAccount {
   id: string;
-  login?: string;
+  login: string;
   email: string;
   fullName: string;
-  cpf?: string;
-  birthDate?: string;
-  phone: string;
-  whatsapp?: string;
-  password?: string;
-  avatarUrl?: string;
-  street?: string;
-  number?: string;
-  neighborhood?: string;
-  cityState?: string;
-  createdAt?: string;
-  address?: {
-    cep?: string;
-    street: string;
-    number: string;
-    complement?: string;
-    neighborhood: string;
-    city?: string;
-    state?: string;
-    cityState?: string;
-  };
+  birthDate: string;
+  cpf: string;
+  whatsapp: string;
+  phone?: string;
+  password: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  cityState: string;
+  avatarUrl: string;
+  createdAt: string;
+  address?: UserAddress;
 }
 
 export interface UserRegistrationInput {
   login?: string;
-  email: string;
+  email?: string;
   fullName: string;
-  cpf?: string;
   birthDate?: string;
-  phone: string;
+  cpf?: string;
   whatsapp?: string;
+  phone?: string;
   password: string;
-  avatarUrl?: string;
   street?: string;
   number?: string;
   neighborhood?: string;
   cityState?: string;
-  address?: UserAddress;
+  avatarUrl?: string;
+  address?: Partial<UserAddress>;
 }
 
 export interface UserProfileUpdateInput {
   login?: string;
   email?: string;
   fullName?: string;
-  cpf?: string;
   birthDate?: string;
-  phone?: string;
+  cpf?: string;
   whatsapp?: string;
+  phone?: string;
   password?: string;
-  avatarUrl?: string;
   street?: string;
   number?: string;
   neighborhood?: string;
   cityState?: string;
+  avatarUrl?: string;
   address?: Partial<UserAddress>;
 }
 
@@ -127,16 +130,8 @@ export interface CartItem {
   cover: string;
   measures: string;
   quantity: number;
+  category?: ArtCategory;
   shippingSpec?: ArtShippingSpec;
-}
-
-export type PaymentMethod = "pix" | "credit_card";
-
-export interface InstallmentOption {
-  installments: number;
-  installmentValue: number;
-  totalValue: number;
-  recommendedMessage: string;
 }
 
 export interface OrderRecord {
@@ -153,13 +148,17 @@ export interface OrderRecord {
   installments?: number;
   installmentValue?: number;
   mpPaymentId?: string;
-  pixKey?: string;
-  pixPayload?: string;
+  pixKey: string;
+  pixPayload: string;
   createdAt: string;
   paidAt?: string;
   status: "pendente_pagamento" | "pago";
   deliveryStatus?: OrderDeliveryStatus;
   deliveredAt?: string;
+  appliedDiscountCouponId?: string | null;
+  appliedShippingCouponId?: string | null;
+  discountCouponAmount?: number;
+  shippingCouponAmount?: number;
 }
 
 export interface ArtComment {

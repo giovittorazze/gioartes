@@ -33,6 +33,15 @@ interface PostCommentsSectionProps {
   onCommentsCountChange?: (count: number) => void;
 }
 
+const LINK_REGEX =
+  /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|com\.br|net|org|io|co|me|gg|tv|app|dev|xyz|link|ly|be|gl|site|store|shop|online|info|biz|br)(?:\/[^\s]*)?/i;
+
+function containsLink(text: string): boolean {
+  const normalized = (text || "").trim();
+  if (!normalized) return false;
+  return LINK_REGEX.test(normalized);
+}
+
 function createCommentId(): string {
   if (
     typeof crypto !== "undefined" &&
@@ -118,6 +127,7 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
     Record<string, AuthorProfileMeta>
   >({});
   const [newComment, setNewComment] = useState("");
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [brokenAvatarIds, setBrokenAvatarIds] = useState<Record<string, boolean>>(
     {}
   );
@@ -193,9 +203,15 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
     e.preventDefault();
     if (!currentUserId || !newComment.trim() || submitting) return;
 
+    const text = newComment.trim();
+    if (containsLink(text)) {
+      setCommentError("Não é permitido enviar links nos comentários.");
+      return;
+    }
+
+    setCommentError(null);
     setSubmitting(true);
     try {
-      const text = newComment.trim();
       const commentId = createCommentId();
 
       let resolvedName = currentUserName?.trim() || "";
@@ -238,6 +254,7 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
         .single();
 
       if (error) {
+        setCommentError("Não foi possível enviar o comentário.");
         return;
       }
 
@@ -419,23 +436,42 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
       )}
 
       {currentUserId ? (
-        <form onSubmit={handleSubmit} className="comment-composer-form">
-          <input
-            type="text"
-            value={newComment}
-            onChange={(e) => setNewComment(e.target.value)}
-            placeholder="Escreva um comentário..."
-            disabled={submitting}
-            className="comment-composer-input"
-          />
-          <button
-            type="submit"
-            disabled={submitting || !newComment.trim()}
-            className="comment-composer-submit"
-          >
-            {submitting ? "Enviando..." : "Comentar"}
-          </button>
-        </form>
+        <div className="comment-composer-wrapper">
+          <form onSubmit={handleSubmit} className="comment-composer-form">
+            <input
+              type="text"
+              value={newComment}
+              onChange={(e) => {
+                setNewComment(e.target.value);
+                if (commentError) setCommentError(null);
+              }}
+              placeholder="Escreva um comentário..."
+              disabled={submitting}
+              className="comment-composer-input"
+            />
+            <button
+              type="submit"
+              disabled={submitting || !newComment.trim()}
+              className="comment-composer-submit"
+            >
+              {submitting ? "Enviando..." : "Comentar"}
+            </button>
+          </form>
+
+          {commentError && (
+            <p
+              role="alert"
+              style={{
+                margin: "6px 0 0",
+                fontSize: "0.78rem",
+                fontWeight: 600,
+                color: "#b91c1c",
+              }}
+            >
+              {commentError}
+            </p>
+          )}
+        </div>
       ) : (
         <div className="art-comment-login-prompt">
           <span>Faça login para comentar e ganhar EXP.</span>

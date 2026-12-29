@@ -7,14 +7,17 @@ import {
   formatCep,
   isUberabaCep,
   normalizeCep,
+  type ShippingQuoteOption,
 } from "../services/correiosShipping";
+import { calculateAppliedCoupons } from "../services/couponsService";
 import type {
+  ArtItem,
   CartItem,
   OrderRecord,
   PaymentMethod,
   ShippingOption,
-  ShippingQuoteOption,
   UserAccount,
+  UserCoupon,
 } from "../types/shop";
 import CreditCardForm from "./CreditCardForm";
 
@@ -25,15 +28,29 @@ export interface CheckoutShippingSelection {
   shippingCep: string;
 }
 
+export interface CheckoutCouponSelection {
+  discountCouponId?: string;
+  shippingCouponId?: string;
+}
+
 interface CartDrawerModalProps {
   isOpen: boolean;
   items: CartItem[];
   currentUser: UserAccount | null;
+  arts?: ArtItem[];
+  availableDiscountCoupons?: UserCoupon[];
+  availableShippingCoupons?: UserCoupon[];
+  selectedDiscountCouponId?: string;
+  selectedShippingCouponId?: string;
+  hasCompletedFirstPurchase?: boolean;
+  onSelectDiscountCoupon?: (couponId: string) => void;
+  onSelectShippingCoupon?: (couponId: string) => void;
   onClose: () => void;
   onRemoveItem: (artId: number) => void | Promise<void>;
   onCheckout: (
     shippingDetails: CheckoutShippingSelection,
-    paymentMethod?: PaymentMethod
+    paymentMethod?: PaymentMethod,
+    couponSelection?: CheckoutCouponSelection
   ) => Promise<OrderRecord | null> | OrderRecord | null;
   onDeleteOrder: (orderId: string) => void | Promise<void>;
   onCardPaymentSuccess?: (
@@ -55,6 +72,14 @@ export function CartDrawerModal({
   isOpen,
   items,
   currentUser,
+  arts = [],
+  availableDiscountCoupons = [],
+  availableShippingCoupons = [],
+  selectedDiscountCouponId = "",
+  selectedShippingCouponId = "",
+  hasCompletedFirstPurchase = false,
+  onSelectDiscountCoupon,
+  onSelectShippingCoupon,
   onClose,
   onRemoveItem,
   onCheckout,
@@ -67,7 +92,8 @@ export function CartDrawerModal({
   const [destinationCep, setDestinationCep] = useState<string>("");
   const [quotes, setQuotes] = useState<ShippingQuoteOption[]>([]);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string>("");
-  const [isCalculatingShipping, setIsCalculatingShipping] = useState<boolean>(false);
+  const [isCalculatingShipping, setIsCalculatingShipping] =
+    useState<boolean>(false);
   const [shippingError, setShippingError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
   const [completedOrder, setCompletedOrder] = useState<OrderRecord | null>(null);
@@ -106,7 +132,9 @@ export function CartDrawerModal({
     if (clean.length !== 8) {
       setQuotes([]);
       setSelectedQuoteId("");
-      setShippingError("Digite um CEP válido com 8 dígitos para calcular o frete.");
+      setShippingError(
+        "Digite um CEP válido com 8 dígitos para calcular o frete."
+      );
       return;
     }
 
@@ -175,13 +203,29 @@ export function CartDrawerModal({
   const selectedQuote =
     quotes.find((opt) => opt.id === selectedQuoteId) ?? quotes[0] ?? null;
 
-  const shippingValue = isLocalFreeUberaba
+  const rawShippingValue = isLocalFreeUberaba
     ? 0
     : selectedQuote
       ? Number(selectedQuote.price)
       : 0;
 
-  const totalWithShipping = subtotalValue + shippingValue;
+  const selectedDiscountCoupon =
+    availableDiscountCoupons.find((c) => c.id === selectedDiscountCouponId) ??
+    null;
+  const selectedShippingCoupon =
+    availableShippingCoupons.find((c) => c.id === selectedShippingCouponId) ??
+    null;
+
+  const couponCalc = calculateAppliedCoupons({
+    items,
+    arts,
+    shippingValue: rawShippingValue,
+    selectedDiscountCoupon,
+    selectedShippingCoupon,
+    hasCompletedFirstPurchase,
+  });
+
+  const totalWithShipping = couponCalc.finalTotal;
 
   const handleGoToShipping = async () => {
     if (items.length === 0) return;
@@ -205,20 +249,23 @@ export function CartDrawerModal({
     const shippingSelection: CheckoutShippingSelection = isLocalFreeUberaba
       ? {
           shippingOption: "uberaba",
-          shippingValue: 0,
+          shippingValue: rawShippingValue,
           shippingServiceName: "Frete Grátis Uberaba",
           shippingCep: formatCep(cleanCep),
         }
       : {
           shippingOption: "correios",
-          shippingValue: Number(selectedQuote!.price),
+          shippingValue: rawShippingValue,
           shippingServiceName: selectedQuote!.serviceName,
           shippingCep: formatCep(cleanCep),
         };
 
     setIsGenerating(true);
     try {
-      const order = await onCheckout(shippingSelection, paymentMethod);
+      const order = await onCheckout(shippingSelection, paymentMethod, {
+        discountCouponId: selectedDiscountCouponId || undefined,
+        shippingCouponId: selectedShippingCouponId || undefined,
+      });
       if (order) {
         setCompletedOrder(order);
         setStep(paymentMethod === "credit_card" ? "card" : "pix");
@@ -422,6 +469,14 @@ export function CartDrawerModal({
                 <span>Obras:</span>
                 <strong>{formatCurrency(completedOrder.subtotalValue)}</strong>
               </div>
+              {(completedOrder.discountCouponAmount ?? 0) > 0 && (
+                <div className="pix-summary-row">
+                  <span>Desconto cupom (Mandalas/Desenhos):</span>
+                  <strong>
+                    -{formatCurrency(completedOrder.discountCouponAmount ?? 0)}
+                  </strong>
+                </div>
+              )}
               <div className="pix-summary-row">
                 <span>
                   {completedOrder.shippingServiceName ||
@@ -436,6 +491,14 @@ export function CartDrawerModal({
                     : formatCurrency(completedOrder.shippingValue)}
                 </strong>
               </div>
+              {(completedOrder.shippingCouponAmount ?? 0) > 0 && (
+                <div className="pix-summary-row">
+                  <span>Desconto cupom de frete:</span>
+                  <strong>
+                    -{formatCurrency(completedOrder.shippingCouponAmount ?? 0)}
+                  </strong>
+                </div>
+              )}
               <div className="pix-summary-row pix-summary-total">
                 <span>Total a pagar:</span>
                 <strong>{formatCurrency(completedOrder.totalValue)}</strong>
@@ -528,7 +591,13 @@ export function CartDrawerModal({
               </span>
 
               {shippingError && (
-                <span style={{ fontSize: "0.82rem", color: "#b91c1c", fontWeight: 600 }}>
+                <span
+                  style={{
+                    fontSize: "0.82rem",
+                    color: "#b91c1c",
+                    fontWeight: 600,
+                  }}
+                >
                   {shippingError}
                 </span>
               )}
@@ -562,6 +631,74 @@ export function CartDrawerModal({
                   </label>
                 );
               })}
+            </div>
+
+            <div className="shipping-options-list">
+              <span className="cart-section-label">
+                Cupons combináveis (Desconto + Frete)
+              </span>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <label
+                  htmlFor="coupon-discount-select"
+                  style={{ fontSize: "0.8rem", fontWeight: 600 }}
+                >
+                  Cupom de Desconto (apenas mandalas e desenhos)
+                </label>
+                <select
+                  id="coupon-discount-select"
+                  value={selectedDiscountCouponId}
+                  onChange={(e) => onSelectDiscountCoupon?.(e.target.value)}
+                  style={{
+                    padding: "9px 12px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                  }}
+                >
+                  <option value="">Sem cupom de desconto</option>
+                  {availableDiscountCoupons.map((coupon) => (
+                    <option key={coupon.id} value={coupon.id}>
+                      {coupon.title} ({formatCurrency(coupon.amount)})
+                    </option>
+                  ))}
+                </select>
+                {couponCalc.discountCouponError && (
+                  <span style={{ fontSize: "0.78rem", color: "#b91c1c" }}>
+                    {couponCalc.discountCouponError}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <label
+                  htmlFor="coupon-shipping-select"
+                  style={{ fontSize: "0.8rem", fontWeight: 600 }}
+                >
+                  Cupom de Frete (qualquer compra)
+                </label>
+                <select
+                  id="coupon-shipping-select"
+                  value={selectedShippingCouponId}
+                  onChange={(e) => onSelectShippingCoupon?.(e.target.value)}
+                  style={{
+                    padding: "9px 12px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                  }}
+                >
+                  <option value="">Sem cupom de frete</option>
+                  {availableShippingCoupons.map((coupon) => (
+                    <option key={coupon.id} value={coupon.id}>
+                      {coupon.title} ({formatCurrency(coupon.amount)})
+                    </option>
+                  ))}
+                </select>
+                {couponCalc.shippingCouponError && (
+                  <span style={{ fontSize: "0.78rem", color: "#b91c1c" }}>
+                    {couponCalc.shippingCouponError}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="shipping-options-list">
@@ -608,6 +745,14 @@ export function CartDrawerModal({
                 <span>Subtotal das obras:</span>
                 <span>{formatCurrency(subtotalValue)}</span>
               </div>
+              {couponCalc.discountCouponAppliedAmount > 0 && (
+                <div className="pix-summary-row">
+                  <span>Desconto cupom (Mandalas/Desenhos):</span>
+                  <span>
+                    -{formatCurrency(couponCalc.discountCouponAppliedAmount)}
+                  </span>
+                </div>
+              )}
               <div className="pix-summary-row">
                 <span>
                   {isLocalFreeUberaba
@@ -617,9 +762,19 @@ export function CartDrawerModal({
                       : "Frete:"}
                 </span>
                 <span>
-                  {shippingValue === 0 ? "Grátis" : formatCurrency(shippingValue)}
+                  {rawShippingValue === 0
+                    ? "Grátis"
+                    : formatCurrency(rawShippingValue)}
                 </span>
               </div>
+              {couponCalc.shippingCouponAppliedAmount > 0 && (
+                <div className="pix-summary-row">
+                  <span>Desconto cupom de frete:</span>
+                  <span>
+                    -{formatCurrency(couponCalc.shippingCouponAppliedAmount)}
+                  </span>
+                </div>
+              )}
               <div className="cart-total-line">
                 <span>
                   {paymentMethod === "pix"

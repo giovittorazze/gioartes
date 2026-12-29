@@ -254,15 +254,15 @@ export function OrdersModal({
 
               <div className="order-items-summary">
                 <div className="order-item-line">
-                  <span>Pedido:</span>
+                  <span>Pedido</span>
                   <strong>#{postPaymentOrder.id}</strong>
                 </div>
                 <div className="order-item-line">
-                  <span>Obra(s) comprada(s):</span>
+                  <span>Obra(s) comprada(s)</span>
                   <strong>{postPaymentArtsLabel || "-"}</strong>
                 </div>
                 <div className="order-item-line">
-                  <span>Modalidade:</span>
+                  <span>Modalidade</span>
                   <strong>
                     {isDeliveryOrder ? "Entrega (Uberaba)" : "Retirada da arte"}
                   </strong>
@@ -515,14 +515,17 @@ export function OrdersModal({
                       : "Retirada / Combinar";
 
                 return (
-                  <div key={order.id} className="order-card">
+                  <article key={order.id} className="order-card">
                     <div className="order-card-top">
-                      <div>
-                        <strong>Pedido #{order.id}</strong>
+                      <div className="order-id-meta">
+                        <strong className="order-number">
+                          Pedido #{order.id}
+                        </strong>
                         <span className="order-date">
                           {formatDateBr(order.createdAt)}
                         </span>
                       </div>
+
                       <span
                         className={`order-status-pill ${
                           isPending ? "order-status-pending" : "order-status-paid"
@@ -535,13 +538,16 @@ export function OrdersModal({
                     <div className="order-items-summary">
                       {(order.items ?? []).map((item) => (
                         <div key={item.artId} className="order-item-line">
-                          <span>{item.title}</span>
-                          <strong>{item.price}</strong>
+                          <span className="order-item-name">{item.title}</span>
+                          <strong className="order-item-price">
+                            {item.price}
+                          </strong>
                         </div>
                       ))}
-                      <div className="order-item-line">
-                        <span>{shippingLabel}</span>
-                        <strong>
+
+                      <div className="order-item-line order-shipping-line">
+                        <span className="order-item-name">{shippingLabel}</span>
+                        <strong className="order-item-price">
                           {formatCurrency(order.shippingValue ?? 0)}
                         </strong>
                       </div>
@@ -572,26 +578,8 @@ export function OrdersModal({
                         </div>
                       ) : (
                         <div className="order-pending-actions">
-                          {order.shippingOption === "uberaba" ? (
-                            delivered ? (
-                              <span className="order-status-pill order-status-paid">
-                                Entregue
-                              </span>
-                            ) : (
-                              <a
-                                href={buildOrderWhatsAppUrl(
-                                  order,
-                                  currentUser.fullName
-                                )}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="whatsapp-btn"
-                              >
-                                Combinar entrega
-                              </a>
-                            )
-                          ) : delivered ? (
-                            <span className="order-status-pill order-status-paid">
+                          {delivered ? (
+                            <span className="order-delivery-badge">
                               Entregue
                             </span>
                           ) : (
@@ -602,21 +590,23 @@ export function OrdersModal({
                               )}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="whatsapp-btn"
+                              className="whatsapp-btn order-whatsapp-btn"
                             >
-                              Combinar retirada
+                              {order.shippingOption === "uberaba"
+                                ? "Combinar entrega"
+                                : "Combinar retirada"}
                             </a>
                           )}
 
                           {delivered &&
                             (alreadyReviewed ? (
-                              <span className="order-status-pill order-status-paid">
+                              <span className="order-reviewed-badge">
                                 Avaliado
                               </span>
                             ) : (
                               <button
                                 type="button"
-                                className="order-pay-btn"
+                                className="order-review-btn"
                                 onClick={() => setReviewTarget(order)}
                               >
                                 Avaliar obra
@@ -633,7 +623,7 @@ export function OrdersModal({
                         </div>
                       )}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>

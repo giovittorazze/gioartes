@@ -67,75 +67,39 @@ export default function OrderReviewModal({
 
   return (
     <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.45)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1200,
-        padding: 16,
+      className="shop-modal-backdrop"
+      style={{ zIndex: 1200 }}
+      onClick={() => {
+        if (!submitting) onClose();
       }}
     >
       <form
         onSubmit={handleSubmit}
-        style={{
-          background: "#fff",
-          borderRadius: 12,
-          width: "100%",
-          maxWidth: 440,
-          padding: 20,
-          boxShadow: "0 12px 32px rgba(0,0,0,0.18)",
-        }}
+        className="shop-modal-card"
+        style={{ maxWidth: 460 }}
+        onClick={(e) => e.stopPropagation()}
       >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 12,
-          }}
-        >
-          <h3 style={{ margin: 0, fontSize: 18 }}>Avaliar pedido</h3>
+        <div className="shop-modal-header">
+          <h2>Avaliar pedido</h2>
           <button
             type="button"
+            className="shop-modal-close"
             onClick={onClose}
             disabled={submitting}
-            style={{
-              background: "transparent",
-              border: "none",
-              fontSize: 20,
-              cursor: "pointer",
-            }}
             aria-label="Fechar"
           >
-            ×
+            ✕
           </button>
         </div>
 
-        <div
-          style={{
-            background: "#f8f6f2",
-            padding: 10,
-            borderRadius: 8,
-            marginBottom: 14,
-            fontSize: 13,
-          }}
-        >
-          <div>
-            <strong>{artworkTitle}</strong>
-          </div>
-          <div style={{ color: "#666", marginTop: 2 }}>
-            Pedido #{orderId} • Compra verificada
-          </div>
+        <div className="shipping-address-card">
+          <strong>{artworkTitle}</strong>
+          <span>Pedido #{orderId} • Compra verificada</span>
         </div>
 
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 13, marginBottom: 6, fontWeight: 500 }}>
-            Como foi sua experiência?
-          </div>
-          <div style={{ display: "flex", gap: 6 }}>
+        <div className="form-field">
+          <span>Como foi sua experiência?</span>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
             {[1, 2, 3, 4, 5].map((star) => (
               <button
                 key={star}
@@ -151,7 +115,7 @@ export default function OrderReviewModal({
                   fontSize: 28,
                   lineHeight: 1,
                   color: star <= activeRating ? "#eab308" : "#d1d5db",
-                  padding: 0,
+                  padding: 2,
                 }}
                 aria-label={`${star} estrela${star > 1 ? "s" : ""}`}
               >
@@ -161,16 +125,8 @@ export default function OrderReviewModal({
           </div>
         </div>
 
-        <div style={{ marginBottom: 14 }}>
-          <label
-            htmlFor="order-review-comment"
-            style={{
-              display: "block",
-              fontSize: 13,
-              marginBottom: 6,
-              fontWeight: 500,
-            }}
-          >
+        <div className="form-field">
+          <label htmlFor="order-review-comment">
             Conte o que achou da obra e do cuidado no envio/retirada (opcional)
           </label>
           <textarea
@@ -181,67 +137,32 @@ export default function OrderReviewModal({
             onChange={(e) => setComment(e.target.value)}
             disabled={submitting}
             placeholder="Ex.: As cores ao vivo são lindas e chegou super bem embalado."
-            style={{
-              width: "100%",
-              padding: "10px 12px",
-              borderRadius: 8,
-              border: "1px solid #ccc",
-              resize: "vertical",
-              fontFamily: "inherit",
-              fontSize: 14,
-              boxSizing: "border-box",
-            }}
           />
-          <div style={{ textAlign: "right", fontSize: 11, color: "#777" }}>
+          <div style={{ textAlign: "right", fontSize: 11, color: "var(--text-muted)" }}>
             {comment.length}/600
           </div>
         </div>
 
         {errorMessage && (
-          <div
-            style={{
-              background: "#fef2f2",
-              color: "#b91c1c",
-              padding: 10,
-              borderRadius: 8,
-              marginBottom: 12,
-              fontSize: 13,
-            }}
-          >
-            {errorMessage}
-          </div>
+          <div className="form-feedback form-feedback-error">{errorMessage}</div>
         )}
 
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
           <button
             type="button"
+            className="secondary-back-btn"
+            style={{ flex: 1 }}
             onClick={onClose}
             disabled={submitting}
-            style={{
-              flex: 1,
-              padding: "10px 14px",
-              borderRadius: 8,
-              border: "1px solid #ccc",
-              background: "#fff",
-              cursor: "pointer",
-            }}
           >
             Cancelar
           </button>
 
           <button
             type="submit"
+            className="cart-checkout-btn"
+            style={{ flex: 2 }}
             disabled={submitting}
-            style={{
-              flex: 2,
-              padding: "10px 14px",
-              borderRadius: 8,
-              border: "none",
-              background: "#166534",
-              color: "#fff",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
           >
             {submitting ? "Enviando..." : "Enviar avaliação"}
           </button>

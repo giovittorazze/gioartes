@@ -4,6 +4,7 @@ import { AccountModal } from "./components/AccountModal";
 import { AdminNotifyModal } from "./components/AdminNotifyModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
 import { AdminShippingSpecsModal } from "./components/AdminShippingSpecsModal";
+import { ArtLikesModal } from "./components/ArtLikesModal";
 import { AtelierFeed } from "./components/AtelierFeed";
 import { AvatarWithFrame } from "./components/AvatarWithFrame";
 import { CardInstallmentNotice } from "./components/CardInstallmentNotice";
@@ -11,6 +12,8 @@ import {
   CartDrawerModal,
   type CheckoutShippingSelection,
 } from "./components/CartDrawerModal";
+import { CouponToast } from "./components/CouponToast";
+import { CouponsModal } from "./components/CouponsModal";
 import { LevelToast } from "./components/LevelToast";
 import { OrdersModal } from "./components/OrdersModal";
 import { PostCommentsSection } from "./components/PostCommentsSection";
@@ -22,6 +25,15 @@ import {
   VisitedUserProfilePage,
 } from "./pages/VisitedUserProfilePage";
 import { resolveArtShippingSpec } from "./services/correiosShipping";
+import {
+  calculateAppliedCoupons,
+  consumeCouponsForOrder,
+  fetchUserCoupons,
+  grantInstagramFollowCoupon,
+  grantLevelCouponsUpTo,
+  grantWelcomeSignupCoupon,
+  restoreCouponsForOrder,
+} from "./services/couponsService";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
 import {
   grantXpForAction,
@@ -47,6 +59,7 @@ import { supabase } from "./services/supabase";
 import type { XpToastPayload } from "./services/xpReward";
 import type { AtelierPost } from "./types/atelier";
 import type {
+  AppliedCouponsSummary,
   ArtComment,
   ArtEngagementState,
   ArtItem,
@@ -56,6 +69,7 @@ import type {
   OrderRecord,
   PaymentMethod,
   UserAccount,
+  UserCoupon,
   UserProfileUpdateInput,
   UserRegistrationInput,
 } from "./types/shop";
@@ -70,6 +84,12 @@ type MediaEntry =
 type ArtItemWithMobileMedia = Omit<ArtItem, "media"> & {
   media: MediaEntry[];
 };
+
+interface LikesModalTarget {
+  source: "art" | "atelier";
+  id: string | number;
+  title: string;
+}
 
 const MOBILE_MEDIA_QUERY = "(max-width: 768px)";
 
@@ -644,6 +664,24 @@ function BellIconSvg() {
   );
 }
 
+function CommentBubbleIconSvg() {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+    </svg>
+  );
+}
+
 export function App() {
   const [adminNotifyModalOpen, setAdminNotifyModalOpen] = useState(false);
   const [adminShippingModalOpen, setAdminShippingModalOpen] = useState(false);
@@ -668,6 +706,14 @@ export function App() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [userCoupons, setUserCoupons] = useState<UserCoupon[]>([]);
+  const [selectedDiscountCouponId, setSelectedDiscountCouponId] =
+    useState<string>("");
+  const [selectedShippingCouponId, setSelectedShippingCouponId] =
+    useState<string>("");
+  const [couponsModalOpen, setCouponsModalOpen] = useState(false);
+  const [claimingInstagramCoupon, setClaimingInstagramCoupon] = useState(false);
+  const [couponToastQueue, setCouponToastQueue] = useState<UserCoupon[]>([]);
   const [paidEntriesForAdmin, setPaidEntriesForAdmin] = useState<
     Array<{ order: OrderRecord; buyer: UserAccount | null }>
   >([]);
@@ -680,6 +726,9 @@ export function App() {
     Record<number, ArtComment[]>
   >({});
   const [commentsArt, setCommentsArt] = useState<ArtItem | null>(null);
+  const [likesModalTarget, setLikesModalTarget] = useState<LikesModalTarget | null>(
+    null
+  );
 
   const [userXp, setUserXp] = useState<number>(0);
   const [userLevel, setUserLevel] = useState<number>(0);
@@ -712,6 +761,30 @@ export function App() {
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
 
+  const hasCompletedFirstPurchase = useMemo(
+    () => orders.some((order) => isOrderPaid(order)),
+    [orders]
+  );
+
+  const availableDiscountCoupons = useMemo(
+    () =>
+      userCoupons.filter(
+        (c) =>
+          c.status === "available" &&
+          c.type === "discount" &&
+          (!c.firstPurchaseOnly || !hasCompletedFirstPurchase)
+      ),
+    [userCoupons, hasCompletedFirstPurchase]
+  );
+
+  const availableShippingCoupons = useMemo(
+    () =>
+      userCoupons.filter(
+        (c) => c.status === "available" && c.type === "shipping"
+      ),
+    [userCoupons]
+  );
+
   const applyEngagementState = (state: ArtEngagementState) => {
     setLikesCountByArt(state.likesCountByArt);
     setLikedArtIds(state.likedArtIds);
@@ -723,6 +796,34 @@ export function App() {
     setStoreReviews(loadedReviews);
   };
 
+  const syncUserCouponsForLevel = async (
+    userId: string,
+    levelValue: number
+  ) => {
+    const { coupons, newlyGranted } = await grantLevelCouponsUpTo(
+      userId,
+      levelValue
+    );
+    setUserCoupons(coupons);
+    if (newlyGranted.length > 0) {
+      setCouponToastQueue((prev) => [...prev, ...newlyGranted]);
+    }
+  };
+
+  const handleClaimInstagramCoupon = async () => {
+    if (!currentUser || claimingInstagramCoupon) return;
+    setClaimingInstagramCoupon(true);
+    try {
+      const result = await grantInstagramFollowCoupon(currentUser.id);
+      setUserCoupons(result.coupons);
+      if (result.grantedCoupon) {
+        setCouponToastQueue((prev) => [...prev, result.grantedCoupon!]);
+      }
+    } finally {
+      setClaimingInstagramCoupon(false);
+    }
+  };
+
   const fetchMyLevelProfile = async (userId: string) => {
     const { data } = await supabase
       .from("profiles")
@@ -731,8 +832,11 @@ export function App() {
       .maybeSingle();
 
     if (data) {
-      setUserXp(Math.max(0, Number(data.xp ?? 0)));
-      setUserLevel(Math.max(0, Number(data.level ?? 0)));
+      const nextXp = Math.max(0, Number(data.xp ?? 0));
+      const nextLevel = Math.max(0, Number(data.level ?? 0));
+      setUserXp(nextXp);
+      setUserLevel(nextLevel);
+      await syncUserCouponsForLevel(userId, nextLevel);
     }
   };
 
@@ -744,6 +848,10 @@ export function App() {
 
     setUserXp(normalizedNewXp);
     setUserLevel(normalizedNewLevel);
+
+    if (currentUser && normalizedNewLevel > 0) {
+      void syncUserCouponsForLevel(currentUser.id, normalizedNewLevel);
+    }
 
     if (normalizedXpAdded > 0) {
       setXpToast({
@@ -794,8 +902,13 @@ export function App() {
   };
 
   const handleAtelierProfileXpUpdated = (nextXp: number, nextLevel: number) => {
-    setUserXp(Math.max(0, Number(nextXp ?? 0)));
-    setUserLevel(Math.max(0, Number(nextLevel ?? 0)));
+    const cleanXp = Math.max(0, Number(nextXp ?? 0));
+    const cleanLevel = Math.max(0, Number(nextLevel ?? 0));
+    setUserXp(cleanXp);
+    setUserLevel(cleanLevel);
+    if (currentUser && cleanLevel > 0) {
+      void syncUserCouponsForLevel(currentUser.id, cleanLevel);
+    }
   };
 
   useEffect(() => {
@@ -818,6 +931,9 @@ export function App() {
       const loadedCart = loadedUser ? await db.getCart(loadedUser.id) : [];
       const loadedOrders = loadedUser
         ? await db.getOrdersByUser(loadedUser.id)
+        : [];
+      const loadedCoupons = loadedUser
+        ? await fetchUserCoupons(loadedUser.id)
         : [];
       const loadedAdminOrders = db.isAdminLoggedIn()
         ? await db.getAllPaidOrdersWithUsers()
@@ -857,6 +973,7 @@ export function App() {
       setCurrentUser(loadedUser);
       setCartItems(loadedCart);
       setOrders(loadedOrders);
+      setUserCoupons(loadedCoupons);
       setPaidEntriesForAdmin(loadedAdminOrders);
       applyEngagementState(engagement);
       setStoreReviews(loadedReviews);
@@ -1186,7 +1303,9 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-          item.artId === art.id ? { ...item, shippingSpec: spec } : item
+          item.artId === art.id
+            ? { ...item, category: art.category, shippingSpec: spec }
+            : item
         )
       : [
           ...cartItems,
@@ -1198,6 +1317,7 @@ export function App() {
             cover: art.cover,
             measures: art.measures,
             quantity: 1,
+            category: art.category,
             shippingSpec: spec,
           },
         ];
@@ -1215,21 +1335,86 @@ export function App() {
 
   const handleCheckout = async (
     shippingDetails: CheckoutShippingSelection,
-    paymentMethod: PaymentMethod = "pix"
+    paymentMethod: PaymentMethod = "pix",
+    couponSelection?: {
+      discountCouponId?: string;
+      shippingCouponId?: string;
+    }
   ) => {
     if (!currentUser || cartItems.length === 0) return null;
+
+    const chosenDiscount =
+      availableDiscountCoupons.find(
+        (c) => c.id === couponSelection?.discountCouponId
+      ) ?? null;
+    const chosenShipping =
+      availableShippingCoupons.find(
+        (c) => c.id === couponSelection?.shippingCouponId
+      ) ?? null;
+
+    const calc = calculateAppliedCoupons({
+      items: cartItems,
+      arts: arts as ArtItem[],
+      shippingValue: shippingDetails.shippingValue,
+      selectedDiscountCoupon: chosenDiscount,
+      selectedShippingCoupon: chosenShipping,
+      hasCompletedFirstPurchase,
+    });
+
     const order = await db.createOrder(
       currentUser.id,
       cartItems,
-      shippingDetails,
+      {
+        ...shippingDetails,
+        shippingValue: calc.finalShipping,
+      },
       paymentMethod
     );
+
     if (order) {
+      const couponIdsToConsume: string[] = [];
+      if (chosenDiscount && calc.discountCouponAppliedAmount > 0) {
+        couponIdsToConsume.push(chosenDiscount.id);
+      }
+      if (chosenShipping && calc.shippingCouponAppliedAmount > 0) {
+        couponIdsToConsume.push(chosenShipping.id);
+      }
+
+      if (couponIdsToConsume.length > 0) {
+        const updatedCoupons = await consumeCouponsForOrder({
+          userId: currentUser.id,
+          orderId: order.id,
+          couponIds: couponIdsToConsume,
+        });
+        setUserCoupons(updatedCoupons);
+      }
+
+      setSelectedDiscountCouponId("");
+      setSelectedShippingCouponId("");
       setCartItems([]);
       const userOrders = await db.getOrdersByUser(currentUser.id);
       setOrders(userOrders);
+
+      const couponsSummary: AppliedCouponsSummary = {
+        discountCouponId:
+          calc.discountCouponAppliedAmount > 0 ? chosenDiscount?.id ?? null : null,
+        shippingCouponId:
+          calc.shippingCouponAppliedAmount > 0 ? chosenShipping?.id ?? null : null,
+        discountCouponAmount: calc.discountCouponAppliedAmount,
+        shippingCouponAmount: calc.shippingCouponAppliedAmount,
+        eligibleSubtotal: calc.eligibleSubtotal,
+      };
+
+      return {
+        ...order,
+        totalValue: calc.finalTotal,
+        appliedDiscountCouponId: couponsSummary.discountCouponId,
+        appliedShippingCouponId: couponsSummary.shippingCouponId,
+        discountCouponAmount: couponsSummary.discountCouponAmount,
+        shippingCouponAmount: couponsSummary.shippingCouponAmount,
+      };
     }
-    return order;
+    return null;
   };
 
   const handleConfirmOrderPayment = async (orderId: string) => {
@@ -1296,6 +1481,12 @@ export function App() {
     setOrders(result.orders);
     setArts(result.arts as ArtItemWithMobileMedia[]);
 
+    const restoredCoupons = await restoreCouponsForOrder({
+      userId: currentUser.id,
+      orderId,
+    });
+    setUserCoupons(restoredCoupons);
+
     await refundPurchaseXp(targetOrder);
   };
 
@@ -1333,6 +1524,10 @@ export function App() {
       setCurrentUser(null);
       setCartItems([]);
       setOrders([]);
+      setUserCoupons([]);
+      setSelectedDiscountCouponId("");
+      setSelectedShippingCouponId("");
+      setCouponToastQueue([]);
       setLikedArtIds([]);
       setUnreadNotifications([]);
       setUpdatePopupOpen(false);
@@ -1375,15 +1570,24 @@ export function App() {
       setIsAdmin(false);
       setCurrentUser(res.user);
       await markNotificationsAsSeen(res.user.id);
-      const [userCart, userOrders, engagement, subscribed] = await Promise.all([
-        db.getCart(res.user.id),
-        db.getOrdersByUser(res.user.id),
-        db.getArtsEngagement(res.user.id),
-        isPushSubscribedOnDevice(),
-        fetchMyLevelProfile(res.user.id),
-      ]);
+      const [userCart, userOrders, engagement, subscribed, welcomeCoupons] =
+        await Promise.all([
+          db.getCart(res.user.id),
+          db.getOrdersByUser(res.user.id),
+          db.getArtsEngagement(res.user.id),
+          isPushSubscribedOnDevice(),
+          grantWelcomeSignupCoupon(res.user.id),
+          fetchMyLevelProfile(res.user.id),
+        ]);
       setCartItems(userCart);
       setOrders(userOrders);
+      setUserCoupons(welcomeCoupons);
+      const welcomeAvailable = welcomeCoupons.filter(
+        (c) => c.status === "available"
+      );
+      if (welcomeAvailable.length > 0) {
+        setCouponToastQueue((prev) => [...prev, ...welcomeAvailable]);
+      }
       applyEngagementState(engagement);
       setIsPushEnabled(subscribed);
     }
@@ -1410,6 +1614,11 @@ export function App() {
     setCurrentUser(null);
     setCartItems([]);
     setOrders([]);
+    setUserCoupons([]);
+    setSelectedDiscountCouponId("");
+    setSelectedShippingCouponId("");
+    setCouponToastQueue([]);
+    setCouponsModalOpen(false);
     setPaidEntriesForAdmin([]);
     setUnreadNotifications([]);
     setUpdatePopupOpen(false);
@@ -1418,6 +1627,7 @@ export function App() {
     setAdminNotifyModalOpen(false);
     setAdminShippingModalOpen(false);
     setCommentsArt(null);
+    setLikesModalTarget(null);
     setUserXp(0);
     setUserLevel(0);
     setRightXpToast(null);
@@ -1655,6 +1865,20 @@ export function App() {
                       <button
                         type="button"
                         role="menuitem"
+                        className="user-dropdown-item"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setCouponsModalOpen(true);
+                        }}
+                      >
+                        Meus cupons (
+                        {availableDiscountCoupons.length +
+                          availableShippingCoupons.length}
+                        )
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
                         className="user-dropdown-item user-dropdown-logout"
                         onClick={handleLogout}
                       >
@@ -1814,7 +2038,7 @@ export function App() {
                           <button
                             type="button"
                             className="art-review-summary-btn"
-                            onClick={() => setReviewsModalArt(art)}
+                            onClick={() => setReviewsModalArt(art as ArtItem)}
                           >
                             <span>★ {artReviewSummary.average.toFixed(1)}</span>
                             <span>
@@ -1852,41 +2076,66 @@ export function App() {
                         )}
 
                         <div className="art-social-row">
-                          <button
-                            type="button"
-                            className={`art-like-btn ${
-                              isLiked ? "liked" : ""
-                            } ${!currentUser ? "guest-lock" : ""}`}
-                            onClick={() => handleToggleLike(art.id)}
-                            aria-label={
-                              currentUser
-                                ? `Curtir ${art.title}`
-                                : `Entre para curtir ${art.title}`
-                            }
-                            title={
-                              currentUser
-                                ? isLiked
-                                  ? "Remover curtida"
-                                  : "Curtir obra"
-                                : "Faça login para curtir"
-                            }
+                          <div
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "8px",
+                            }}
                           >
-                            <span className="art-like-heart">
-                              {isLiked ? "♥" : "♡"}
-                            </span>
-                            <span>Curtir</span>
-                            <span className="art-social-count">
-                              {likesCount}
-                            </span>
-                          </button>
+                            <button
+                              type="button"
+                              className={`art-like-btn ${isLiked ? "liked" : ""} ${
+                                !currentUser ? "guest-lock" : ""
+                              }`}
+                              onClick={() => handleToggleLike(art.id)}
+                              aria-label={
+                                currentUser
+                                  ? isLiked
+                                    ? `Descurtir ${art.title}`
+                                    : `Curtir ${art.title}`
+                                  : `Entre para curtir ${art.title}`
+                              }
+                              title={
+                                currentUser
+                                  ? isLiked
+                                    ? "Remover curtida"
+                                    : "Curtir obra"
+                                  : "Faça login para curtir"
+                              }
+                            >
+                              <span className="art-like-heart">
+                                {isLiked ? "♥" : "♡"}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="art-comment-btn"
+                              onClick={() =>
+                                setLikesModalTarget({
+                                  source: "art",
+                                  id: art.id,
+                                  title: art.title,
+                                })
+                              }
+                              aria-label={`Ver quem curtiu ${art.title} (${likesCount})`}
+                              title="Ver quem curtiu"
+                            >
+                              <span className="art-social-count">
+                                {likesCount}
+                              </span>
+                            </button>
+                          </div>
 
                           <button
                             type="button"
                             className="art-comment-btn"
-                            onClick={() => handleOpenComments(art)}
-                            aria-label={`Ver comentários de ${art.title}`}
+                            onClick={() => handleOpenComments(art as ArtItem)}
+                            aria-label={`Ver comentários de ${art.title} (${commentsCount})`}
+                            title="Comentários"
                           >
-                            <span>Comentários</span>
+                            <CommentBubbleIconSvg />
                             <span className="art-social-count">
                               {commentsCount}
                             </span>
@@ -1908,6 +2157,13 @@ export function App() {
                   setAccountModalOpen(true);
                 }}
                 onOpenUserProfile={(uid) => setVisitedProfileUserId(uid)}
+                onOpenPostLikes={(postId, postTitle) =>
+                  setLikesModalTarget({
+                    source: "atelier",
+                    id: postId,
+                    title: postTitle,
+                  })
+                }
                 onProfileXpUpdated={handleAtelierProfileXpUpdated}
                 onShowXpToast={setRightXpToast}
               />
@@ -2170,11 +2426,33 @@ export function App() {
         isOpen={cartModalOpen}
         items={cartItems}
         currentUser={currentUser}
+        arts={arts as ArtItem[]}
+        availableDiscountCoupons={availableDiscountCoupons}
+        availableShippingCoupons={availableShippingCoupons}
+        selectedDiscountCouponId={selectedDiscountCouponId}
+        selectedShippingCouponId={selectedShippingCouponId}
+        hasCompletedFirstPurchase={hasCompletedFirstPurchase}
+        onSelectDiscountCoupon={setSelectedDiscountCouponId}
+        onSelectShippingCoupon={setSelectedShippingCouponId}
         onClose={() => setCartModalOpen(false)}
         onRemoveItem={handleRemoveFromCart}
         onCheckout={handleCheckout}
         onDeleteOrder={handleDeleteOrder}
         onCardPaymentSuccess={handleCardPaymentSuccess}
+      />
+
+      <CouponsModal
+        isOpen={couponsModalOpen}
+        coupons={userCoupons}
+        canClaimInstagramCoupon={Boolean(currentUser)}
+        claimingInstagramCoupon={claimingInstagramCoupon}
+        onClaimInstagramCoupon={handleClaimInstagramCoupon}
+        onRequireLogin={() => {
+          setCouponsModalOpen(false);
+          setAccountModalMode("login");
+          setAccountModalOpen(true);
+        }}
+        onClose={() => setCouponsModalOpen(false)}
       />
 
       <OrdersModal
@@ -2208,6 +2486,15 @@ export function App() {
       <AdminNotifyModal
         isOpen={adminNotifyModalOpen}
         onClose={() => setAdminNotifyModalOpen(false)}
+      />
+
+      <ArtLikesModal
+        source={likesModalTarget?.source ?? "art"}
+        targetId={likesModalTarget?.id ?? null}
+        targetTitle={likesModalTarget?.title ?? ""}
+        isOpen={Boolean(likesModalTarget)}
+        onClose={() => setLikesModalTarget(null)}
+        onOpenUserProfile={(uid) => setVisitedProfileUserId(uid)}
       />
 
       {commentsArt && (
@@ -2409,6 +2696,11 @@ export function App() {
         </div>
       )}
 
+      <CouponToast
+        coupons={couponToastQueue}
+        onDismiss={() => setCouponToastQueue([])}
+        onOpenCouponsModal={() => setCouponsModalOpen(true)}
+      />
       <RightXpToast
         toast={rightXpToast}
         onDismiss={() => setRightXpToast(null)}
