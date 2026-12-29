@@ -8,6 +8,10 @@ import {
   getUnlockedBadges,
   getXpProgress,
 } from "../lib/levelSystem";
+import {
+  onFriendshipAcceptedBothSides,
+  onFriendshipRemovedBothSides,
+} from "../services/friendshipsService";
 import { AvatarWithFrame } from "../components/AvatarWithFrame";
 import { BadgeIcon } from "../components/BadgeIcon";
 
@@ -86,6 +90,8 @@ interface FriendshipRecord {
 interface FriendCardItem {
   friendshipId: string;
   userId: string;
+  requesterId: string;
+  addresseeId: string;
   fullName: string;
   avatarUrl: string;
   level: number;
@@ -94,6 +100,7 @@ interface FriendCardItem {
 interface IncomingRequestItem {
   friendshipId: string;
   requesterId: string;
+  addresseeId: string;
   fullName: string;
   avatarUrl: string;
   level: number;
@@ -102,41 +109,24 @@ interface IncomingRequestItem {
 type FriendshipRelation =
   | { state: "self" }
   | { state: "none" }
-  | { state: "pending_sent"; friendshipId: string }
-  | { state: "pending_received"; friendshipId: string }
-  | { state: "friends"; friendshipId: string };
-
-interface FriendMilestoneRule {
-  count: number;
-  bonusXp: number;
-  rewards: string[];
-}
-
-const XP_PER_FRIENDSHIP = 3;
-
-const FRIEND_MILESTONE_RULES: FriendMilestoneRule[] = [
-  { count: 5, bonusXp: 5, rewards: [] },
-  { count: 10, bonusXp: 15, rewards: [] },
-  { count: 20, bonusXp: 35, rewards: [] },
-  { count: 30, bonusXp: 60, rewards: [] },
-  { count: 50, bonusXp: 110, rewards: ["Cupom de frete R$ 25"] },
-  { count: 100, bonusXp: 250, rewards: ["Cupom de desconto R$ 40"] },
-  {
-    count: 150,
-    bonusXp: 380,
-    rewards: ["Cupom de desconto R$ 50", "Cupom de frete R$ 25"],
-  },
-  {
-    count: 200,
-    bonusXp: 700,
-    rewards: ["Cupom de desconto R$ 60", "Cupom de frete R$ 25"],
-  },
-  {
-    count: 300,
-    bonusXp: 1100,
-    rewards: ["Cupom de desconto R$ 80", "Cupom de frete R$ 30"],
-  },
-];
+  | {
+      state: "pending_sent";
+      friendshipId: string;
+      requesterId: string;
+      addresseeId: string;
+    }
+  | {
+      state: "pending_received";
+      friendshipId: string;
+      requesterId: string;
+      addresseeId: string;
+    }
+  | {
+      state: "friends";
+      friendshipId: string;
+      requesterId: string;
+      addresseeId: string;
+    };
 
 const EXP_GUIDE_ITEMS: Array<{
   title: string;
@@ -233,64 +223,15 @@ const EXP_GUIDE_ITEMS: Array<{
     title: "Desfazer amizade / estornos",
     xpText: "-3 EXP e bônus",
     description:
-      "Ao desfazer uma amizade, perde -3 EXP e também perde o bônus de marcos caso o total de amigos caia abaixo da meta.",
+      "Ao desfazer uma amizade, ambos perdem -3 EXP e também perdem o bônus de marcos caso o total de amigos caia abaixo da meta.",
   },
 ];
-
-interface FriendshipXpLedger {
-  awardedFriendships: string[];
-  claimedMilestones: number[];
-  unlockedRewards: string[];
-}
 
 interface XpBubbleState {
   id: number;
   deltaXp: number;
   title: string;
   detail?: string;
-}
-
-function getFriendshipLedgerKey(userId: string): string {
-  return `gioartes_friendship_xp_state_${userId}`;
-}
-
-function readFriendshipLedger(userId: string): FriendshipXpLedger {
-  const empty: FriendshipXpLedger = {
-    awardedFriendships: [],
-    claimedMilestones: [],
-    unlockedRewards: [],
-  };
-  if (typeof window === "undefined" || !userId) return empty;
-  try {
-    const raw = window.localStorage.getItem(getFriendshipLedgerKey(userId));
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw) as Partial<FriendshipXpLedger>;
-    return {
-      awardedFriendships: Array.isArray(parsed.awardedFriendships)
-        ? parsed.awardedFriendships.map(String)
-        : [],
-      claimedMilestones: Array.isArray(parsed.claimedMilestones)
-        ? parsed.claimedMilestones.map(Number).filter((n) => !Number.isNaN(n))
-        : [],
-      unlockedRewards: Array.isArray(parsed.unlockedRewards)
-        ? parsed.unlockedRewards.map(String)
-        : [],
-    };
-  } catch {
-    return empty;
-  }
-}
-
-function writeFriendshipLedger(userId: string, ledger: FriendshipXpLedger) {
-  if (typeof window === "undefined" || !userId) return;
-  try {
-    window.localStorage.setItem(
-      getFriendshipLedgerKey(userId),
-      JSON.stringify(ledger)
-    );
-  } catch {
-    // ignora erro de storage
-  }
 }
 
 interface VisitedUserProfilePageProps {
@@ -554,186 +495,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     };
   }, []);
 
-  const applyXpDeltaToUser = useCallback(
-    async (actorUserId: string, deltaXp: number) => {
-      if (!actorUserId || deltaXp === 0) return;
-
-      try {
-        const { data: existingProfile } = await supabase
-          .from("profiles")
-          .select("id, xp, level")
-          .eq("id", actorUserId)
-          .maybeSingle();
-
-        const currentXpVal = Number(
-          (existingProfile as { xp?: number } | null)?.xp ??
-            (actorUserId === targetUserId && profile ? profile.xp : 0) ??
-            0
-        );
-        const nextXpVal = Math.max(0, currentXpVal + deltaXp);
-        const nextLevelVal = getXpProgress(nextXpVal).level;
-
-        await supabase
-          .from("profiles")
-          .update({
-            xp: nextXpVal,
-            level: nextLevelVal,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", actorUserId);
-
-        if (actorUserId === targetUserId) {
-          setProfile((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  xp: nextXpVal,
-                  level: nextLevelVal,
-                }
-              : prev
-          );
-        }
-
-        notifyProfileUpdated({
-          userId: actorUserId,
-          xp: nextXpVal,
-        });
-      } catch {
-        // ignora erro de rede ao sincronizar EXP
-      }
-    },
-    [profile, targetUserId]
-  );
-
-  const countAcceptedFriendsForUser = useCallback(
-    async (memberId: string): Promise<number> => {
-      try {
-        const { data } = await supabase
-          .from("friendships")
-          .select("id")
-          .eq("status", "accepted")
-          .or(`requester_id.eq.${memberId},addressee_id.eq.${memberId}`);
-
-        return Array.isArray(data) ? data.length : 0;
-      } catch {
-        return 0;
-      }
-    },
-    []
-  );
-
-  const handleFriendshipGainXp = useCallback(
-    async (actorUserId: string, friendshipId: string) => {
-      const ledger = readFriendshipLedger(actorUserId);
-      const alreadyCountedFriendship =
-        ledger.awardedFriendships.includes(friendshipId);
-
-      const perFriendDelta = alreadyCountedFriendship ? 0 : XP_PER_FRIENDSHIP;
-      if (!alreadyCountedFriendship) {
-        ledger.awardedFriendships.push(friendshipId);
-      }
-
-      const totalFriendsNow = await countAcceptedFriendsForUser(actorUserId);
-      let milestoneDelta = 0;
-      const newlyEarnedRewards: string[] = [];
-
-      for (const rule of FRIEND_MILESTONE_RULES) {
-        if (
-          totalFriendsNow >= rule.count &&
-          !ledger.claimedMilestones.includes(rule.count)
-        ) {
-          ledger.claimedMilestones.push(rule.count);
-          milestoneDelta += rule.bonusXp;
-          for (const reward of rule.rewards) {
-            if (!ledger.unlockedRewards.includes(reward)) {
-              ledger.unlockedRewards.push(reward);
-              newlyEarnedRewards.push(reward);
-            }
-          }
-        }
-      }
-
-      writeFriendshipLedger(actorUserId, ledger);
-
-      const totalDelta = perFriendDelta + milestoneDelta;
-      if (totalDelta !== 0) {
-        await applyXpDeltaToUser(actorUserId, totalDelta);
-      }
-
-      const parts: string[] = [];
-      if (perFriendDelta > 0) parts.push(`+${perFriendDelta} EXP por amizade`);
-      if (milestoneDelta > 0)
-        parts.push(`+${milestoneDelta} EXP de bônus (${totalFriendsNow} amigos)`);
-
-      if (totalDelta > 0 || newlyEarnedRewards.length > 0) {
-        triggerXpBubble(
-          totalDelta,
-          totalDelta > 0 ? `+${totalDelta} EXP` : "Recompensa desbloqueada!",
-          [
-            parts.join(" · "),
-            newlyEarnedRewards.length > 0
-              ? `Ganhou: ${newlyEarnedRewards.join(", ")}`
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" | ")
-        );
-      }
-    },
-    [applyXpDeltaToUser, countAcceptedFriendsForUser, triggerXpBubble]
-  );
-
-  const handleFriendshipLossXp = useCallback(
-    async (actorUserId: string, friendshipId: string) => {
-      const ledger = readFriendshipLedger(actorUserId);
-      const hadFriendshipXp = ledger.awardedFriendships.includes(friendshipId);
-      const perFriendLoss = hadFriendshipXp ? -XP_PER_FRIENDSHIP : 0;
-
-      if (hadFriendshipXp) {
-        ledger.awardedFriendships = ledger.awardedFriendships.filter(
-          (id) => id !== friendshipId
-        );
-      }
-
-      const totalFriendsNow = await countAcceptedFriendsForUser(actorUserId);
-      let milestoneLoss = 0;
-      const lostMilestones: number[] = [];
-
-      for (const rule of FRIEND_MILESTONE_RULES) {
-        if (
-          totalFriendsNow < rule.count &&
-          ledger.claimedMilestones.includes(rule.count)
-        ) {
-          ledger.claimedMilestones = ledger.claimedMilestones.filter(
-            (c) => c !== rule.count
-          );
-          milestoneLoss -= rule.bonusXp;
-          lostMilestones.push(rule.count);
-        }
-      }
-
-      writeFriendshipLedger(actorUserId, ledger);
-
-      const totalLoss = perFriendLoss + milestoneLoss;
-      if (totalLoss !== 0) {
-        await applyXpDeltaToUser(actorUserId, totalLoss);
-      }
-
-      const details: string[] = [];
-      if (perFriendLoss < 0)
-        details.push(`${perFriendLoss} EXP por amizade desfeita`);
-      if (milestoneLoss < 0)
-        details.push(
-          `${milestoneLoss} EXP (abaixo de ${lostMilestones.join(", ")} amigos)`
-        );
-
-      if (totalLoss < 0) {
-        triggerXpBubble(totalLoss, `${totalLoss} EXP`, details.join(" · "));
-      }
-    },
-    [applyXpDeltaToUser, countAcceptedFriendsForUser, triggerXpBubble]
-  );
-
   useEffect(() => {
     const scrollContainer = sectionRef.current?.closest(
       ".shop-modal-card, .modal-card, [data-modal-scroll]"
@@ -791,6 +552,43 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       window.localStorage.getItem(getSelectedBadgeStorageKey(targetUserId))
     );
   }, [targetUserId]);
+
+  const reloadProfileData = useCallback(async () => {
+    try {
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", targetUserId)
+        .maybeSingle();
+
+      if (data) {
+        const row = data as Record<string, unknown>;
+        const xpNum = Number(row.xp ?? (fallbackXp > 0 ? fallbackXp : 0));
+        const resolvedName =
+          String(row.full_name || "").trim() ||
+          fallbackName?.trim() ||
+          "Membro do Atelier";
+        const resolvedAvatar =
+          (typeof row.avatar_url === "string" && row.avatar_url) ||
+          fallbackAvatar ||
+          null;
+
+        setProfile({
+          id: String(row.id),
+          full_name: resolvedName,
+          email: typeof row.email === "string" ? row.email : null,
+          role: typeof row.role === "string" ? row.role : null,
+          is_admin:
+            typeof row.is_admin === "boolean" ? row.is_admin : null,
+          avatar_url: resolvedAvatar,
+          xp: xpNum,
+          level: Number(row.level ?? getXpProgress(xpNum).level),
+        });
+      }
+    } catch {
+      // mantém estado atual
+    }
+  }, [targetUserId, fallbackName, fallbackAvatar, fallbackXp]);
 
   useEffect(() => {
     let active = true;
@@ -859,6 +657,32 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       active = false;
     };
   }, [targetUserId, fallbackName, fallbackAvatar, fallbackXp]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleXpChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId?: string; xp?: number; level?: number }>)
+        .detail;
+      if (detail?.userId === targetUserId && typeof detail.xp === "number") {
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                xp: detail.xp!,
+                level:
+                  typeof detail.level === "number"
+                    ? detail.level
+                    : getXpProgress(detail.xp!).level,
+              }
+            : prev
+        );
+      }
+    };
+    window.addEventListener("gioartes:xp-changed", handleXpChanged);
+    return () => {
+      window.removeEventListener("gioartes:xp-changed", handleXpChanged);
+    };
+  }, [targetUserId]);
 
   const loadFriendshipsOnce = useCallback(
     async (viewerIdOverride?: string | null) => {
@@ -934,6 +758,8 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
             return {
               friendshipId: String(row.id),
               userId: fId,
+              requesterId: String(row.requester_id),
+              addresseeId: String(row.addressee_id),
               fullName: meta?.fullName ?? "Membro do Atelier",
               avatarUrl: meta?.avatarUrl ?? DEFAULT_USER_AVATAR,
               level: meta?.level ?? 0,
@@ -948,6 +774,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
             return {
               friendshipId: String(row.id),
               requesterId: reqId,
+              addresseeId: String(row.addressee_id),
               fullName: meta?.fullName ?? "Membro do Atelier",
               avatarUrl: meta?.avatarUrl ?? DEFAULT_USER_AVATAR,
               level: meta?.level ?? 0,
@@ -965,16 +792,22 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
             setRelation({
               state: "friends",
               friendshipId: String(pairRow.id),
+              requesterId: String(pairRow.requester_id),
+              addresseeId: String(pairRow.addressee_id),
             });
           } else if (String(pairRow.requester_id) === viewerId) {
             setRelation({
               state: "pending_sent",
               friendshipId: String(pairRow.id),
+              requesterId: String(pairRow.requester_id),
+              addresseeId: String(pairRow.addressee_id),
             });
           } else {
             setRelation({
               state: "pending_received",
               friendshipId: String(pairRow.id),
+              requesterId: String(pairRow.requester_id),
+              addresseeId: String(pairRow.addressee_id),
             });
           }
         } else {
@@ -1004,6 +837,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     if (typeof window === "undefined") return;
     const handleFriendshipSync = () => {
       void loadFriendshipsOnce();
+      void reloadProfileData();
     };
     window.addEventListener("gioartes:friendships-updated", handleFriendshipSync);
     return () => {
@@ -1012,7 +846,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         handleFriendshipSync
       );
     };
-  }, [loadFriendshipsOnce]);
+  }, [loadFriendshipsOnce, reloadProfileData]);
 
   const resolveActiveViewerId = async (): Promise<string | null> => {
     if (currentUserId && String(currentUserId).trim()) {
@@ -1083,29 +917,13 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           error.message || "Não foi possível enviar a solicitação."
         );
       } else {
-        const { data: senderProfile } = await supabase
-          .from("profiles")
-          .select("full_name")
-          .eq("id", activeViewerId)
-          .maybeSingle();
-
-        const senderName =
-          String((senderProfile as { full_name?: string } | null)?.full_name || "")
-            .trim() || "Um membro";
-
-        await supabase.from("store_notifications").insert({
-          id: `fnotif_${newFriendshipId}`,
-          type: "atelier",
-          title: `${senderName} enviou uma solicitação de amizade`,
-          message: `Solicitação de amizade (${newFriendshipId}) de ${senderName}.`,
-          target_page: "atelier",
-          art_id: null,
-          post_id: null,
-          created_at: now,
+        setRelation({
+          state: "pending_sent",
+          friendshipId: newFriendshipId,
+          requesterId: activeViewerId,
+          addresseeId: targetUserId,
         });
-
-        setRelation({ state: "pending_sent", friendshipId: newFriendshipId });
-        setFriendshipFeedback("Solicitação enviada e notificação disparada.");
+        setFriendshipFeedback("Solicitação de amizade enviada.");
       }
     } catch {
       setFriendshipFeedback("Não foi possível enviar a solicitação.");
@@ -1114,7 +932,11 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     }
   };
 
-  const handleAcceptRequest = async (friendshipId: string) => {
+  const handleAcceptRequest = async (
+    friendshipId: string,
+    requesterId: string,
+    addresseeId: string
+  ) => {
     if (friendshipBusy) return;
     setFriendshipBusy(`accept_${friendshipId}`);
     setFriendshipFeedback(null);
@@ -1138,7 +960,18 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         setFriendshipFeedback(error.message || "Não foi possível aceitar.");
       } else {
         setFriendshipFeedback("Amizade aceita.");
-        await handleFriendshipGainXp(activeViewerId, friendshipId);
+        const { requesterSummary, addresseeSummary } =
+          await onFriendshipAcceptedBothSides(
+            friendshipId,
+            requesterId,
+            addresseeId
+          );
+        const mySummary =
+          activeViewerId === requesterId ? requesterSummary : addresseeSummary;
+        if (mySummary) {
+          triggerXpBubble(mySummary.deltaXp, mySummary.title, mySummary.detail);
+        }
+        await reloadProfileData();
         await loadFriendshipsOnce(activeViewerId);
       }
     } catch {
@@ -1150,7 +983,10 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
 
   const handleDeclineOrRemove = async (
     friendshipId: string,
+    requesterId: string,
+    addresseeId: string,
     busyKey: string,
+    wasAccepted: boolean,
     msg?: string
   ) => {
     if (friendshipBusy) return;
@@ -1164,9 +1000,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         return;
       }
 
-      const wasAcceptedFriendship =
-        busyKey === "remove" || relation.state === "friends";
-
       const { error } = await supabase
         .from("friendships")
         .delete()
@@ -1178,10 +1011,27 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         if (busyKey === "cancel") {
           setRelation({ state: "none" });
         }
-        if (wasAcceptedFriendship) {
-          await handleFriendshipLossXp(activeViewerId, friendshipId);
+        if (wasAccepted) {
+          const { requesterSummary, addresseeSummary } =
+            await onFriendshipRemovedBothSides(
+              friendshipId,
+              requesterId,
+              addresseeId
+            );
+          const mySummary =
+            activeViewerId === requesterId
+              ? requesterSummary
+              : addresseeSummary;
+          if (mySummary) {
+            triggerXpBubble(
+              mySummary.deltaXp,
+              mySummary.title,
+              mySummary.detail
+            );
+          }
         }
         if (msg) setFriendshipFeedback(msg);
+        await reloadProfileData();
         await loadFriendshipsOnce(activeViewerId);
       }
     } catch {
@@ -1242,10 +1092,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
   const displayedName =
     profile.full_name || fallbackName?.trim() || "Membro do Atelier";
   const displayedAvatar = profile.avatar_url ?? fallbackAvatar ?? null;
-  const displayedXp =
-    typeof fallbackXp === "number" && fallbackXp > 0
-      ? fallbackXp
-      : profile.xp;
+  const displayedXp = profile.xp;
 
   const progress = getXpProgress(displayedXp);
   const frame = getFrameByLevel(progress.level);
@@ -1491,7 +1338,10 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                   onClick={() =>
                     void handleDeclineOrRemove(
                       relation.friendshipId,
+                      relation.requesterId,
+                      relation.addresseeId,
                       "cancel",
+                      false,
                       "Solicitação cancelada."
                     )
                   }
@@ -1522,7 +1372,11 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                       friendshipBusy === `accept_${relation.friendshipId}`
                     }
                     onClick={() =>
-                      void handleAcceptRequest(relation.friendshipId)
+                      void handleAcceptRequest(
+                        relation.friendshipId,
+                        relation.requesterId,
+                        relation.addresseeId
+                      )
                     }
                     style={{
                       padding: "4px 10px",
@@ -1547,7 +1401,10 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                     onClick={() =>
                       void handleDeclineOrRemove(
                         relation.friendshipId,
+                        relation.requesterId,
+                        relation.addresseeId,
                         `decline_${relation.friendshipId}`,
+                        false,
                         "Solicitação recusada."
                       )
                     }
@@ -1576,7 +1433,10 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                   onClick={() =>
                     void handleDeclineOrRemove(
                       relation.friendshipId,
+                      relation.requesterId,
+                      relation.addresseeId,
                       "remove",
+                      true,
                       "Amizade desfeita."
                     )
                   }
@@ -1785,7 +1645,13 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                     disabled={
                       friendshipBusy === `accept_${req.friendshipId}`
                     }
-                    onClick={() => void handleAcceptRequest(req.friendshipId)}
+                    onClick={() =>
+                      void handleAcceptRequest(
+                        req.friendshipId,
+                        req.requesterId,
+                        req.addresseeId
+                      )
+                    }
                     style={{
                       padding: "5px 10px",
                       borderRadius: "999px",
@@ -1807,7 +1673,10 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                     onClick={() =>
                       void handleDeclineOrRemove(
                         req.friendshipId,
+                        req.requesterId,
+                        req.addresseeId,
                         `decline_${req.friendshipId}`,
+                        false,
                         "Solicitação recusada."
                       )
                     }

@@ -1,342 +1,304 @@
 import { supabase } from "./supabase";
-import { calculateLevelFromXp } from "../lib/levelSystem";
-import { DEFAULT_USER_AVATAR } from "./database";
+import { getXpProgress } from "../lib/levelSystem";
+import { notifyProfileUpdated } from "../pages/VisitedUserProfilePage";
 
-export type FriendshipStatus = "pending" | "accepted";
+export const XP_PER_FRIENDSHIP = 3;
 
-export interface FriendshipRow {
-  id: string;
-  requester_id: string;
-  addressee_id: string;
-  status: FriendshipStatus;
-  created_at: string;
-  updated_at: string;
+export interface FriendMilestoneRule {
+  count: number;
+  bonusXp: number;
+  rewards: string[];
 }
 
-export interface FriendProfileItem {
-  friendshipId: string;
-  userId: string;
-  fullName: string;
-  avatarUrl: string;
-  level: number;
-  since?: string;
+export const FRIEND_MILESTONE_RULES: FriendMilestoneRule[] = [
+  { count: 5, bonusXp: 5, rewards: [] },
+  { count: 10, bonusXp: 15, rewards: [] },
+  { count: 20, bonusXp: 35, rewards: [] },
+  { count: 30, bonusXp: 60, rewards: [] },
+  { count: 50, bonusXp: 110, rewards: ["Cupom de frete R\$ 25"] },
+  { count: 100, bonusXp: 250, rewards: ["Cupom de desconto R\$ 40"] },
+  {
+    count: 150,
+    bonusXp: 380,
+    rewards: ["Cupom de desconto R\$ 50", "Cupom de frete R\$ 25"],
+  },
+  {
+    count: 200,
+    bonusXp: 700,
+    rewards: ["Cupom de desconto R\$ 60", "Cupom de frete R\$ 25"],
+  },
+  {
+    count: 300,
+    bonusXp: 1100,
+    rewards: ["Cupom de desconto R\$ 80", "Cupom de frete R\$ 30"],
+  },
+];
+
+interface FriendshipXpLedger {
+  awardedFriendships: string[];
+  claimedMilestones: number[];
+  unlockedRewards: string[];
 }
 
-export interface PendingFriendRequestItem {
-  friendshipId: string;
-  requesterId: string;
-  fullName: string;
-  avatarUrl: string;
-  level: number;
-  createdAt: string;
+export interface XpAdjustmentSummary {
+  deltaXp: number;
+  title: string;
+  detail?: string;
 }
 
-export type RelationBetweenUsers =
-  | { state: "self" }
-  | { state: "none" }
-  | { state: "pending_sent"; friendshipId: string }
-  | { state: "pending_received"; friendshipId: string }
-  | { state: "friends"; friendshipId: string };
-
-function generateFriendshipId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `fr_${crypto.randomUUID()}`;
-  }
-  return `fr_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+function getLedgerKey(userId: string): string {
+  return `gioartes_friendship_xp_state_${userId}`;
 }
 
-function isValidImageSource(src?: string | null): boolean {
-  if (!src) return false;
-  const trimmed = src.trim();
-  if (!trimmed) return false;
-  return (
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("data:image/") ||
-    trimmed.startsWith("blob:") ||
-    trimmed.startsWith("/")
-  );
-}
-
-export function resolveFriendAvatar(src?: string | null): string {
-  return isValidImageSource(src) ? src!.trim() : DEFAULT_USER_AVATAR;
-}
-
-async function fetchProfilesMap(
-  userIds: string[]
-): Promise<Record<string, { fullName: string; avatarUrl: string; level: number }>> {
-  const uniqueIds = Array.from(
-    new Set(userIds.map((id) => String(id).trim()).filter(Boolean))
-  );
-  if (uniqueIds.length === 0) return {};
-
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, full_name, avatar_url, xp, level")
-    .in("id", uniqueIds);
-
-  if (error || !Array.isArray(data)) return {};
-
-  const map: Record<
-    string,
-    { fullName: string; avatarUrl: string; level: number }
-  > = {};
-  for (const row of data) {
-    const idStr = String(row.id);
-    const xpVal = Number(row.xp ?? 0);
-    const lvlVal = Number(row.level ?? calculateLevelFromXp(xpVal));
-    map[idStr] = {
-      fullName: String(row.full_name || "Membro").trim() || "Membro",
-      avatarUrl: resolveFriendAvatar(row.avatar_url),
-      level: lvlVal,
-    };
-  }
-  return map;
-}
-
-async function notifyAddresseeOfFriendRequest(
-  requesterId: string,
-  addresseeId: string,
-  friendshipId: string
-): Promise<void> {
+export function readFriendshipLedger(userId: string): FriendshipXpLedger {
+  const empty: FriendshipXpLedger = {
+    awardedFriendships: [],
+    claimedMilestones: [],
+    unlockedRewards: [],
+  };
+  if (typeof window === "undefined" || !userId) return empty;
   try {
-    const profilesMap = await fetchProfilesMap([requesterId]);
-    const requesterName = profilesMap[requesterId]?.fullName || "Um membro";
-
-    await supabase.from("store_notifications").insert({
-      id: `fnotif_${friendshipId}`,
-      type: "atelier",
-      title: `${requesterName} enviou uma solicitação de amizade`,
-      message: `Clique para responder à solicitação de amizade (${friendshipId}).`,
-      target_page: "atelier",
-      art_id: null,
-      post_id: null,
-      created_at: new Date().toISOString(),
-    });
-
-    // Caso exista tabela dedicada friend_notifications no seu banco, tenta inserir sem falhar se não existir
-    await supabase.from("friend_notifications").insert({
-      id: `fnotif_${friendshipId}`,
-      recipient_user_id: addresseeId,
-      requester_id: requesterId,
-      friendship_id: friendshipId,
-      actor_name: requesterName,
-      is_read: false,
-      created_at: new Date().toISOString(),
-    });
+    const raw = window.localStorage.getItem(getLedgerKey(userId));
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<FriendshipXpLedger>;
+    return {
+      awardedFriendships: Array.isArray(parsed.awardedFriendships)
+        ? parsed.awardedFriendships.map(String)
+        : [],
+      claimedMilestones: Array.isArray(parsed.claimedMilestones)
+        ? parsed.claimedMilestones.map(Number).filter((n) => !Number.isNaN(n))
+        : [],
+      unlockedRewards: Array.isArray(parsed.unlockedRewards)
+        ? parsed.unlockedRewards.map(String)
+        : [],
+    };
   } catch {
-    // Não bloqueia o envio da solicitação caso a notificação auxiliar falhe
+    return empty;
   }
 }
 
-export async function getFriendshipRelation(
-  currentUserId: string | null | undefined,
-  targetUserId: string | null | undefined
-): Promise<RelationBetweenUsers> {
-  const me = String(currentUserId ?? "").trim();
-  const target = String(targetUserId ?? "").trim();
-
-  if (!me || !target) return { state: "none" };
-  if (me === target) return { state: "self" };
-
-  const { data, error } = await supabase
-    .from("friendships")
-    .select("id, requester_id, addressee_id, status, created_at, updated_at")
-    .or(
-      `and(requester_id.eq.${me},addressee_id.eq.${target}),and(requester_id.eq.${target},addressee_id.eq.${me})`
-    )
-    .maybeSingle();
-
-  if (error || !data) {
-    return { state: "none" };
+export function writeFriendshipLedger(userId: string, ledger: FriendshipXpLedger) {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    window.localStorage.setItem(getLedgerKey(userId), JSON.stringify(ledger));
+  } catch {
+    // ignora erro de storage
   }
-
-  const row = data as FriendshipRow;
-  if (row.status === "accepted") {
-    return { state: "friends", friendshipId: String(row.id) };
-  }
-
-  if (String(row.requester_id) === me) {
-    return { state: "pending_sent", friendshipId: String(row.id) };
-  }
-
-  return { state: "pending_received", friendshipId: String(row.id) };
 }
 
-export async function sendFriendRequest(
+export async function countAcceptedFriendsForUser(
+  memberId: string
+): Promise<number> {
+  if (!memberId) return 0;
+  try {
+    const { data } = await supabase
+      .from("friendships")
+      .select("id")
+      .eq("status", "accepted")
+      .or(`requester_id.eq.${memberId},addressee_id.eq.${memberId}`);
+    return Array.isArray(data) ? data.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function applyXpDeltaToMember(
+  memberId: string,
+  deltaXp: number
+): Promise<{ nextXp: number; nextLevel: number } | null> {
+  if (!memberId || deltaXp === 0) return null;
+
+  try {
+    const { data: existingProfile } = await supabase
+      .from("profiles")
+      .select("id, xp, level")
+      .eq("id", memberId)
+      .maybeSingle();
+
+    const currentXp = Number(
+      (existingProfile as { xp?: number } | null)?.xp ?? 0
+    );
+    const nextXp = Math.max(0, currentXp + deltaXp);
+    const nextLevel = getXpProgress(nextXp).level;
+
+    await supabase
+      .from("profiles")
+      .update({
+        xp: nextXp,
+        level: nextLevel,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", memberId);
+
+    notifyProfileUpdated({
+      userId: memberId,
+      xp: nextXp,
+    });
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("gioartes:xp-changed", {
+          detail: { userId: memberId, xp: nextXp, level: nextLevel, deltaXp },
+        })
+      );
+    }
+
+    return { nextXp, nextLevel };
+  } catch {
+    return null;
+  }
+}
+
+export async function grantFriendshipXpForMember(
+  memberId: string,
+  friendshipId: string
+): Promise<XpAdjustmentSummary | null> {
+  if (!memberId || !friendshipId) return null;
+
+  const ledger = readFriendshipLedger(memberId);
+  const alreadyAwarded = ledger.awardedFriendships.includes(friendshipId);
+  const perFriendDelta = alreadyAwarded ? 0 : XP_PER_FRIENDSHIP;
+
+  if (!alreadyAwarded) {
+    ledger.awardedFriendships.push(friendshipId);
+  }
+
+  const totalFriends = await countAcceptedFriendsForUser(memberId);
+  let milestoneDelta = 0;
+  const newRewards: string[] = [];
+
+  for (const rule of FRIEND_MILESTONE_RULES) {
+    if (
+      totalFriends >= rule.count &&
+      !ledger.claimedMilestones.includes(rule.count)
+    ) {
+      ledger.claimedMilestones.push(rule.count);
+      milestoneDelta += rule.bonusXp;
+      for (const reward of rule.rewards) {
+        if (!ledger.unlockedRewards.includes(reward)) {
+          ledger.unlockedRewards.push(reward);
+          newRewards.push(reward);
+        }
+      }
+    }
+  }
+
+  writeFriendshipLedger(memberId, ledger);
+
+  const totalDelta = perFriendDelta + milestoneDelta;
+  if (totalDelta !== 0) {
+    await applyXpDeltaToMember(memberId, totalDelta);
+  }
+
+  const parts: string[] = [];
+  if (perFriendDelta > 0) parts.push(`+${perFriendDelta} EXP por amizade`);
+  if (milestoneDelta > 0) {
+    parts.push(`+${milestoneDelta} EXP de bônus (${totalFriends} amigos)`);
+  }
+
+  if (totalDelta > 0 || newRewards.length > 0) {
+    return {
+      deltaXp: totalDelta,
+      title: totalDelta > 0 ? `+${totalDelta} EXP` : "Recompensa desbloqueada!",
+      detail: [
+        parts.join(" · "),
+        newRewards.length > 0 ? `Ganhou: ${newRewards.join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | "),
+    };
+  }
+
+  return null;
+}
+
+export async function revokeFriendshipXpForMember(
+  memberId: string,
+  friendshipId: string
+): Promise<XpAdjustmentSummary | null> {
+  if (!memberId || !friendshipId) return null;
+
+  const ledger = readFriendshipLedger(memberId);
+  const hadFriendshipXp = ledger.awardedFriendships.includes(friendshipId);
+  const perFriendLoss = hadFriendshipXp ? -XP_PER_FRIENDSHIP : 0;
+
+  if (hadFriendshipXp) {
+    ledger.awardedFriendships = ledger.awardedFriendships.filter(
+      (id) => id !== friendshipId
+    );
+  }
+
+  const totalFriends = await countAcceptedFriendsForUser(memberId);
+  let milestoneLoss = 0;
+  const lostMilestones: number[] = [];
+
+  for (const rule of FRIEND_MILESTONE_RULES) {
+    if (
+      totalFriends < rule.count &&
+      ledger.claimedMilestones.includes(rule.count)
+    ) {
+      ledger.claimedMilestones = ledger.claimedMilestones.filter(
+        (c) => c !== rule.count
+      );
+      milestoneLoss -= rule.bonusXp;
+      lostMilestones.push(rule.count);
+    }
+  }
+
+  writeFriendshipLedger(memberId, ledger);
+
+  const totalLoss = perFriendLoss + milestoneLoss;
+  if (totalLoss !== 0) {
+    await applyXpDeltaToMember(memberId, totalLoss);
+  }
+
+  const details: string[] = [];
+  if (perFriendLoss < 0) {
+    details.push(`${perFriendLoss} EXP por amizade desfeita`);
+  }
+  if (milestoneLoss < 0) {
+    details.push(
+      `${milestoneLoss} EXP (abaixo de ${lostMilestones.join(", ")} amigos)`
+    );
+  }
+
+  if (totalLoss < 0) {
+    return {
+      deltaXp: totalLoss,
+      title: `${totalLoss} EXP`,
+      detail: details.join(" · "),
+    };
+  }
+
+  return null;
+}
+
+export async function onFriendshipAcceptedBothSides(
+  friendshipId: string,
   requesterId: string,
   addresseeId: string
-): Promise<{ ok: boolean; error?: string; friendshipId?: string }> {
-  const fromId = String(requesterId ?? "").trim();
-  const toId = String(addresseeId ?? "").trim();
-
-  if (!fromId || !toId || fromId === toId) {
-    return { ok: false, error: "Usuário inválido para amizade." };
-  }
-
-  const existing = await getFriendshipRelation(fromId, toId);
-  if (existing.state !== "none") {
-    return {
-      ok: true,
-      friendshipId:
-        "friendshipId" in existing ? existing.friendshipId : undefined,
-    };
-  }
-
-  const friendshipId = generateFriendshipId();
-  const now = new Date().toISOString();
-
-  const { error } = await supabase.from("friendships").insert({
-    id: friendshipId,
-    requester_id: fromId,
-    addressee_id: toId,
-    status: "pending",
-    created_at: now,
-    updated_at: now,
-  });
-
-  if (error) {
-    return { ok: false, error: error.message || "Erro ao enviar solicitação." };
-  }
-
-  await notifyAddresseeOfFriendRequest(fromId, toId, friendshipId);
-
-  return { ok: true, friendshipId };
+): Promise<{
+  requesterSummary: XpAdjustmentSummary | null;
+  addresseeSummary: XpAdjustmentSummary | null;
+}> {
+  const [requesterSummary, addresseeSummary] = await Promise.all([
+    grantFriendshipXpForMember(requesterId, friendshipId),
+    grantFriendshipXpForMember(addresseeId, friendshipId),
+  ]);
+  return { requesterSummary, addresseeSummary };
 }
 
-export async function acceptFriendRequest(
+export async function onFriendshipRemovedBothSides(
   friendshipId: string,
+  requesterId: string,
   addresseeId: string
-): Promise<{ ok: boolean; error?: string }> {
-  const fid = String(friendshipId ?? "").trim();
-  const uid = String(addresseeId ?? "").trim();
-  if (!fid || !uid) return { ok: false, error: "Solicitação inválida." };
-
-  const { error } = await supabase
-    .from("friendships")
-    .update({
-      status: "accepted",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", fid)
-    .eq("addressee_id", uid);
-
-  if (error) {
-    return { ok: false, error: error.message || "Erro ao aceitar amizade." };
-  }
-
-  await supabase
-    .from("friend_notifications")
-    .update({ is_read: true })
-    .eq("friendship_id", fid)
-    .eq("recipient_user_id", uid);
-
-  return { ok: true };
-}
-
-export async function declineOrRemoveFriendship(
-  friendshipId: string,
-  actorUserId: string
-): Promise<{ ok: boolean; error?: string }> {
-  const fid = String(friendshipId ?? "").trim();
-  const uid = String(actorUserId ?? "").trim();
-  if (!fid || !uid) return { ok: false, error: "Registro inválido." };
-
-  const { error } = await supabase
-    .from("friendships")
-    .delete()
-    .eq("id", fid)
-    .or(`requester_id.eq.${uid},addressee_id.eq.${uid}`);
-
-  if (error) {
-    return { ok: false, error: error.message || "Erro ao remover amizade." };
-  }
-
-  await supabase
-    .from("friend_notifications")
-    .update({ is_read: true })
-    .eq("friendship_id", fid)
-    .eq("recipient_user_id", uid);
-
-  return { ok: true };
-}
-
-export async function listAcceptedFriends(
-  userId: string
-): Promise<FriendProfileItem[]> {
-  const uid = String(userId ?? "").trim();
-  if (!uid) return [];
-
-  const { data, error } = await supabase
-    .from("friendships")
-    .select("id, requester_id, addressee_id, status, updated_at")
-    .eq("status", "accepted")
-    .or(`requester_id.eq.${uid},addressee_id.eq.${uid}`)
-    .order("updated_at", { ascending: false });
-
-  if (error || !Array.isArray(data) || data.length === 0) {
-    return [];
-  }
-
-  const rows = data as FriendshipRow[];
-  const friendIds = rows.map((r) =>
-    String(r.requester_id) === uid
-      ? String(r.addressee_id)
-      : String(r.requester_id)
-  );
-
-  const profilesMap = await fetchProfilesMap(friendIds);
-
-  return rows.map((row) => {
-    const friendId =
-      String(row.requester_id) === uid
-        ? String(row.addressee_id)
-        : String(row.requester_id);
-    const meta = profilesMap[friendId];
-
-    return {
-      friendshipId: String(row.id),
-      userId: friendId,
-      fullName: meta?.fullName ?? "Membro",
-      avatarUrl: meta?.avatarUrl ?? DEFAULT_USER_AVATAR,
-      level: meta?.level ?? 0,
-      since: row.updated_at,
-    };
-  });
-}
-
-export async function listIncomingFriendRequests(
-  userId: string
-): Promise<PendingFriendRequestItem[]> {
-  const uid = String(userId ?? "").trim();
-  if (!uid) return [];
-
-  const { data, error } = await supabase
-    .from("friendships")
-    .select("id, requester_id, addressee_id, status, created_at")
-    .eq("addressee_id", uid)
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-
-  if (error || !Array.isArray(data) || data.length === 0) {
-    return [];
-  }
-
-  const rows = data as FriendshipRow[];
-  const requesterIds = rows.map((r) => String(r.requester_id));
-  const profilesMap = await fetchProfilesMap(requesterIds);
-
-  return rows.map((row) => {
-    const reqId = String(row.requester_id);
-    const meta = profilesMap[reqId];
-
-    return {
-      friendshipId: String(row.id),
-      requesterId: reqId,
-      fullName: meta?.fullName ?? "Membro",
-      avatarUrl: meta?.avatarUrl ?? DEFAULT_USER_AVATAR,
-      level: meta?.level ?? 0,
-      createdAt: row.created_at,
-    };
-  });
+): Promise<{
+  requesterSummary: XpAdjustmentSummary | null;
+  addresseeSummary: XpAdjustmentSummary | null;
+}> {
+  const [requesterSummary, addresseeSummary] = await Promise.all([
+    revokeFriendshipXpForMember(requesterId, friendshipId),
+    revokeFriendshipXpForMember(addresseeId, friendshipId),
+  ]);
+  return { requesterSummary, addresseeSummary };
 }
