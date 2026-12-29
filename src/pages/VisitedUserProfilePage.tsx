@@ -606,6 +606,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
   }, [targetUserId]);
 
   const reloadProfileData = useCallback(async () => {
+    if (!targetUserId) return;
     try {
       const { data } = await supabase
         .from("profiles")
@@ -646,6 +647,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     let active = true;
 
     async function loadProfile() {
+      if (!targetUserId) return;
       setLoading(true);
       try {
         const { data } = await supabase
@@ -905,6 +907,94 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       );
     };
   }, [loadFriendshipsOnce, reloadProfileData]);
+
+  useEffect(() => {
+    if (!targetUserId || typeof window === "undefined") return;
+
+    const handleProfileEvent = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          userId?: string;
+          fullName?: string | null;
+          avatarUrl?: string | null;
+          xp?: number;
+        }>
+      ).detail;
+
+      if (detail?.userId && String(detail.userId).trim() !== targetUserId) {
+        return;
+      }
+
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const nextXp =
+          typeof detail?.xp === "number" ? Math.max(0, detail.xp) : prev.xp;
+        return {
+          ...prev,
+          full_name:
+            typeof detail?.fullName === "string" && detail.fullName.trim()
+              ? detail.fullName.trim()
+              : prev.full_name,
+          avatar_url:
+            detail?.avatarUrl !== undefined ? detail.avatarUrl : prev.avatar_url,
+          xp: nextXp,
+          level: getXpProgress(nextXp).level,
+        };
+      });
+
+      void reloadProfileData();
+    };
+
+    window.addEventListener(PROFILE_UPDATED_EVENT, handleProfileEvent);
+
+    const channel = supabase
+      .channel(`visited-profile-live-${targetUserId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "profiles",
+          filter: `id=eq.${targetUserId}`,
+        },
+        () => {
+          void reloadProfileData();
+          void loadFriendshipsOnce();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "friendships",
+          filter: `requester_id=eq.${targetUserId}`,
+        },
+        () => {
+          void loadFriendshipsOnce();
+          void reloadProfileData();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "friendships",
+          filter: `addressee_id=eq.${targetUserId}`,
+        },
+        () => {
+          void loadFriendshipsOnce();
+          void reloadProfileData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      window.removeEventListener(PROFILE_UPDATED_EVENT, handleProfileEvent);
+      void supabase.removeChannel(channel);
+    };
+  }, [targetUserId, reloadProfileData, loadFriendshipsOnce]);
 
   const resolveActiveViewerId = async (): Promise<string | null> => {
     if (currentUserId && String(currentUserId).trim()) {
