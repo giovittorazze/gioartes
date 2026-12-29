@@ -83,8 +83,26 @@ export interface AtelierFeedUser {
   xp?: number;
 }
 
+export interface AtelierCommentFocusTarget {
+  postId: string;
+  commentId: string;
+  replyId?: string | null;
+  nonce?: number;
+}
+
 interface AtelierCommentItem {
   id: string;
+  post_id: string;
+  user_id: string;
+  author_name: string;
+  author_avatar?: string | null;
+  content: string;
+  created_at: string;
+}
+
+interface AtelierCommentReplyItem {
+  id: string;
+  comment_id: string;
   post_id: string;
   user_id: string;
   author_name: string;
@@ -114,10 +132,14 @@ interface AtelierFeedProps {
   onOpenPostLikes?: (postId: string, postTitle: string) => void;
   onProfileXpUpdated?: (nextXp: number, nextLevel: number) => void;
   onShowXpToast?: (toast: XpToastPayload) => void;
+  focusTarget?: AtelierCommentFocusTarget | null;
+  onClearFocusTarget?: () => void;
 }
 
 const ATELIER_LIKE_XP = 50;
 const ATELIER_COMMENT_XP = 10;
+const ATELIER_COMMENT_LIKE_XP = 3;
+const ATELIER_COMMENT_REPLY_XP = 1;
 
 const LINK_REGEX =
   /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|com\.br|net|org|io|co|me|gg|tv|app|dev|xyz|link|ly|be|gl|site|store|shop|online|info|biz|br)(?:\/[^\s]*)?/i;
@@ -189,11 +211,39 @@ export function AtelierFeed({
   onOpenPostLikes,
   onProfileXpUpdated,
   onShowXpToast,
+  focusTarget,
+  onClearFocusTarget,
 }: AtelierFeedProps) {
   const [likesByPost, setLikesByPost] = useState<Record<string, string[]>>({});
   const [commentsByPost, setCommentsByPost] = useState<
     Record<string, AtelierCommentItem[]>
   >({});
+  const [repliesByCommentId, setRepliesByCommentId] = useState<
+    Record<string, AtelierCommentReplyItem[]>
+  >({});
+  const [expandedRepliesCommentId, setExpandedRepliesCommentId] = useState<
+    string | null
+  >(null);
+  const [replyingToCommentId, setReplyingToCommentId] = useState<string | null>(
+    null
+  );
+  const [replyDraft, setReplyDraft] = useState("");
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [busyReplyCommentId, setBusyReplyCommentId] = useState<string | null>(
+    null
+  );
+  const [busyDeleteReplyId, setBusyDeleteReplyId] = useState<string | null>(
+    null
+  );
+  const [likersByCommentId, setLikersByCommentId] = useState<
+    Record<string, string[]>
+  >({});
+  const [togglingCommentLikeId, setTogglingCommentLikeId] = useState<
+    string | null
+  >(null);
+  const [likesModalCommentId, setLikesModalCommentId] = useState<string | null>(
+    null
+  );
   const [authorsById, setAuthorsById] = useState<
     Record<string, AuthorProfileMeta>
   >({});
@@ -204,6 +254,12 @@ export function AtelierFeed({
     {}
   );
   const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(
+    null
+  );
+  const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(
+    null
+  );
+  const [highlightedReplyId, setHighlightedReplyId] = useState<string | null>(
     null
   );
   const [commentDraft, setCommentDraft] = useState("");
@@ -278,6 +334,111 @@ export function AtelierFeed({
         return next;
       });
     }
+  };
+
+  const loadCommentLikesForIds = async (commentIds: string[]) => {
+    const uniqueIds = Array.from(new Set(commentIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      setLikersByCommentId({});
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("comment_likes")
+      .select("comment_id, user_id")
+      .in("comment_id", uniqueIds);
+
+    if (error || !Array.isArray(data)) return;
+
+    const grouped: Record<string, string[]> = {};
+    const likerUserIds: string[] = [];
+
+    for (const row of data as Array<{ comment_id: string; user_id: string }>) {
+      const cId = String(row.comment_id);
+      const uId = String(row.user_id);
+      if (!grouped[cId]) grouped[cId] = [];
+      if (!grouped[cId].includes(uId)) {
+        grouped[cId].push(uId);
+        likerUserIds.push(uId);
+      }
+    }
+
+    setLikersByCommentId(grouped);
+    if (likerUserIds.length > 0) {
+      await loadAuthorsMeta(likerUserIds);
+    }
+  };
+
+  const loadCommentRepliesForIds = async (commentIds: string[]) => {
+    const uniqueIds = Array.from(new Set(commentIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      setRepliesByCommentId({});
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("comment_replies")
+      .select(
+        "id, comment_id, post_id, user_id, author_name, author_avatar, content, created_at"
+      )
+      .in("comment_id", uniqueIds)
+      .order("created_at", { ascending: true });
+
+    if (error || !Array.isArray(data)) return;
+
+    const grouped: Record<string, AtelierCommentReplyItem[]> = {};
+    const replyUserIds: string[] = [];
+
+    for (const row of data as AtelierCommentReplyItem[]) {
+      const cId = String(row.comment_id);
+      const uId = String(row.user_id);
+      if (!grouped[cId]) grouped[cId] = [];
+      grouped[cId].push({
+        ...row,
+        id: String(row.id),
+        comment_id: cId,
+        post_id: String(row.post_id),
+        user_id: uId,
+      });
+      if (uId) replyUserIds.push(uId);
+    }
+
+    setRepliesByCommentId(grouped);
+    if (replyUserIds.length > 0) {
+      await loadAuthorsMeta(replyUserIds);
+    }
+  };
+
+  const createCommentNotification = async (params: {
+    recipientUserId: string;
+    type: "like" | "reply";
+    postId: string;
+    commentId: string;
+    replyId?: string | null;
+    previewText?: string | null;
+  }) => {
+    if (!currentUser) return;
+    const actorId = String(currentUser.id);
+    const recipientId = String(params.recipientUserId || "").trim();
+    if (!recipientId || recipientId === actorId) return;
+
+    const actorName = currentUser.name?.trim() || "Membro";
+    const actorAvatar = resolveAvatarUrl(currentUser.avatarUrl);
+    const notifId = generateCommentId();
+
+    await supabase.from("comment_notifications").insert({
+      id: notifId,
+      recipient_user_id: recipientId,
+      actor_user_id: actorId,
+      actor_name: actorName,
+      actor_avatar: actorAvatar,
+      type: params.type,
+      post_id: String(params.postId),
+      comment_id: String(params.commentId),
+      reply_id: params.replyId ? String(params.replyId) : null,
+      preview_text: params.previewText ? params.previewText.slice(0, 140) : null,
+      is_read: false,
+    });
   };
 
   useEffect(() => {
@@ -370,6 +531,12 @@ export function AtelierFeed({
         }
         setCommentsByPost(grouped);
 
+        const commentIds = list.map((c) => String(c.id));
+        await Promise.all([
+          loadCommentLikesForIds(commentIds),
+          loadCommentRepliesForIds(commentIds),
+        ]);
+
         const authorIds = list.map((c) => String(c.user_id));
         for (const p of posts) {
           const explicitId = extractPostAuthorId(p);
@@ -387,6 +554,46 @@ export function AtelierFeed({
     };
   }, [posts, currentUser?.id]);
 
+  useEffect(() => {
+    if (!focusTarget?.postId || !focusTarget?.commentId) return;
+
+    const pid = String(focusTarget.postId);
+    const cid = String(focusTarget.commentId);
+    const rid = focusTarget.replyId ? String(focusTarget.replyId) : null;
+
+    setOpenCommentsPostId(pid);
+    setExpandedRepliesCommentId(cid);
+    setHighlightedCommentId(cid);
+    setHighlightedReplyId(rid);
+    setLikesModalCommentId(null);
+
+    void Promise.all([
+      loadCommentLikesForIds([cid]),
+      loadCommentRepliesForIds([cid]),
+    ]);
+
+    const timer = window.setTimeout(() => {
+      const targetEl = rid
+        ? document.querySelector(`[data-reply-id="${rid}"]`) ||
+          document.querySelector(`[data-comment-id="${cid}"]`)
+        : document.querySelector(`[data-comment-id="${cid}"]`);
+      if (targetEl instanceof HTMLElement) {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      onClearFocusTarget?.();
+    }, 180);
+
+    const clearHighlightTimer = window.setTimeout(() => {
+      setHighlightedCommentId(null);
+      setHighlightedReplyId(null);
+    }, 2600);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(clearHighlightTimer);
+    };
+  }, [focusTarget?.postId, focusTarget?.commentId, focusTarget?.replyId, focusTarget?.nonce]);
+
   const activeCommentsPost = openCommentsPostId
     ? posts.find((p) => String(p.id) === String(openCommentsPostId)) ?? null
     : null;
@@ -394,10 +601,237 @@ export function AtelierFeed({
     ? commentsByPost[String(activeCommentsPost.id)] ?? []
     : [];
 
+  const activeLikesModalUsers = likesModalCommentId
+    ? likersByCommentId[String(likesModalCommentId)] ?? []
+    : [];
+
+  const findCommentOwnerId = (commentId: string): string | null => {
+    const cid = String(commentId);
+    for (const list of Object.values(commentsByPost)) {
+      const found = list.find((c) => String(c.id) === cid);
+      if (found) return String(found.user_id);
+    }
+    return null;
+  };
+
+  const handleOpenCommentLikesModal = (commentId: string) => {
+    const cid = String(commentId);
+    setLikesModalCommentId(cid);
+    const ids = likersByCommentId[cid] ?? [];
+    if (ids.length > 0) {
+      void loadAuthorsMeta(ids);
+    }
+  };
+
+  const handleToggleRepliesSection = (commentId: string) => {
+    const cid = String(commentId);
+    setReplyError(null);
+    setExpandedRepliesCommentId((prev) => (prev === cid ? null : cid));
+    if (repliesByCommentId[cid] === undefined) {
+      void loadCommentRepliesForIds([cid]);
+    }
+  };
+
+  const handleStartReplyToComment = (commentId: string) => {
+    if (!currentUser) {
+      onRequireAuth();
+      return;
+    }
+    const cid = String(commentId);
+    setReplyError(null);
+    setExpandedRepliesCommentId(cid);
+    setReplyingToCommentId((prev) => (prev === cid ? null : cid));
+    setReplyDraft("");
+    if (currentUser.id) {
+      void loadAuthorsMeta([String(currentUser.id)]);
+    }
+  };
+
+  const handleReplySubmit = async (
+    event: FormEvent<HTMLFormElement>,
+    postId: string,
+    commentId: string
+  ) => {
+    event.preventDefault();
+    setReplyError(null);
+
+    if (!currentUser) {
+      onRequireAuth();
+      return;
+    }
+
+    const pid = String(postId);
+    const cid = String(commentId);
+    const uid = String(currentUser.id);
+    const text = replyDraft.trim();
+    if (!text || busyReplyCommentId === cid) return;
+
+    if (containsLink(text)) {
+      setReplyError("Não é permitido enviar links nas respostas.");
+      return;
+    }
+
+    setBusyReplyCommentId(cid);
+
+    try {
+      let resolvedName = currentUser.name?.trim() || "";
+      let resolvedAvatar = currentUser.avatarUrl?.trim() || "";
+
+      if (!resolvedName || !isValidImageSource(resolvedAvatar)) {
+        const { data: profileRow } = await supabase
+          .from("profiles")
+          .select("full_name, avatar_url")
+          .eq("id", uid)
+          .maybeSingle();
+
+        if (!resolvedName) {
+          resolvedName = String(profileRow?.full_name || "").trim() || "Membro";
+        }
+        if (!isValidImageSource(resolvedAvatar)) {
+          resolvedAvatar = String(profileRow?.avatar_url || "").trim();
+        }
+      }
+
+      const finalAvatar = resolveAvatarUrl(currentUser.avatarUrl, resolvedAvatar);
+      const replyId = generateCommentId();
+
+      const { data, error } = await supabase
+        .from("comment_replies")
+        .insert({
+          id: replyId,
+          comment_id: cid,
+          post_id: pid,
+          user_id: uid,
+          author_name: resolvedName,
+          author_avatar: finalAvatar,
+          content: text,
+        })
+        .select(
+          "id, comment_id, post_id, user_id, author_name, author_avatar, content, created_at"
+        )
+        .single();
+
+      if (error) {
+        setReplyError(error.message || "Não foi possível enviar a resposta.");
+        return;
+      }
+
+      const created: AtelierCommentReplyItem = data
+        ? {
+            ...(data as AtelierCommentReplyItem),
+            id: String((data as AtelierCommentReplyItem).id),
+            comment_id: String((data as AtelierCommentReplyItem).comment_id),
+            post_id: String((data as AtelierCommentReplyItem).post_id),
+            user_id: String((data as AtelierCommentReplyItem).user_id),
+          }
+        : {
+            id: replyId,
+            comment_id: cid,
+            post_id: pid,
+            user_id: uid,
+            author_name: resolvedName,
+            author_avatar: finalAvatar,
+            content: text,
+            created_at: new Date().toISOString(),
+          };
+
+      setRepliesByCommentId((prev) => ({
+        ...prev,
+        [cid]: [...(prev[cid] ?? []), created],
+      }));
+      setExpandedRepliesCommentId(cid);
+      setReplyingToCommentId(null);
+      setReplyDraft("");
+
+      const commentOwnerId = findCommentOwnerId(cid);
+      if (commentOwnerId) {
+        void createCommentNotification({
+          recipientUserId: commentOwnerId,
+          type: "reply",
+          postId: pid,
+          commentId: cid,
+          replyId: created.id,
+          previewText: text,
+        });
+      }
+
+      await loadAuthorsMeta([uid]);
+
+      if (onProfileXpUpdated && onShowXpToast) {
+        await awardXpAndSyncProfile({
+          userId: uid,
+          currentXp: currentUser.xp ?? 0,
+          xpAmount: ATELIER_COMMENT_REPLY_XP,
+          reason: "Respondeu um comentário (+1 EXP)",
+          onProfileXpUpdated,
+          onShowXpToast,
+        });
+      }
+    } finally {
+      setBusyReplyCommentId(null);
+    }
+  };
+
+  const handleDeleteReply = async (commentId: string, replyId: string) => {
+    if (!currentUser) {
+      onRequireAuth();
+      return;
+    }
+
+    const cid = String(commentId);
+    const rid = String(replyId);
+    const uid = String(currentUser.id);
+    if (busyDeleteReplyId === rid) return;
+    setBusyDeleteReplyId(rid);
+    setReplyError(null);
+
+    try {
+      const { error } = await supabase
+        .from("comment_replies")
+        .delete()
+        .eq("id", rid)
+        .eq("user_id", uid);
+
+      if (!error) {
+        setRepliesByCommentId((prev) => ({
+          ...prev,
+          [cid]: (prev[cid] ?? []).filter((item) => String(item.id) !== rid),
+        }));
+
+        if (onProfileXpUpdated && onShowXpToast) {
+          await awardXpAndSyncProfile({
+            userId: uid,
+            currentXp: currentUser.xp ?? 0,
+            xpAmount: -ATELIER_COMMENT_REPLY_XP,
+            reason: "Perdeu EXP por apagar a resposta (-1 EXP)",
+            onProfileXpUpdated,
+            onShowXpToast,
+          });
+        }
+      }
+    } finally {
+      setBusyDeleteReplyId(null);
+    }
+  };
+
   const handleOpenCommentsModal = (postId: string) => {
     setCommentDraft("");
     setCommentError(null);
+    setLikesModalCommentId(null);
+    setReplyingToCommentId(null);
+    setExpandedRepliesCommentId(null);
+    setReplyDraft("");
+    setReplyError(null);
     setOpenCommentsPostId(String(postId));
+    const postCommentIds = (commentsByPost[String(postId)] ?? []).map((c) =>
+      String(c.id)
+    );
+    if (postCommentIds.length > 0) {
+      void Promise.all([
+        loadCommentLikesForIds(postCommentIds),
+        loadCommentRepliesForIds(postCommentIds),
+      ]);
+    }
     if (currentUser?.id) {
       void loadAuthorsMeta([String(currentUser.id)]);
     }
@@ -405,8 +839,97 @@ export function AtelierFeed({
 
   const handleCloseCommentsModal = () => {
     setOpenCommentsPostId(null);
+    setLikesModalCommentId(null);
+    setReplyingToCommentId(null);
+    setExpandedRepliesCommentId(null);
+    setReplyDraft("");
+    setReplyError(null);
     setCommentDraft("");
     setCommentError(null);
+  };
+
+  const handleToggleCommentLike = async (commentId: string) => {
+    if (!currentUser) {
+      onRequireAuth();
+      return;
+    }
+
+    const cid = String(commentId);
+    const uid = String(currentUser.id);
+    if (!cid || togglingCommentLikeId === cid) return;
+
+    const currentLikers = likersByCommentId[cid] ?? [];
+    const alreadyLiked = currentLikers.includes(uid);
+
+    setTogglingCommentLikeId(cid);
+    setLikersByCommentId((prev) => ({
+      ...prev,
+      [cid]: alreadyLiked
+        ? (prev[cid] ?? []).filter((id) => id !== uid)
+        : Array.from(new Set([...(prev[cid] ?? []), uid])),
+    }));
+
+    try {
+      if (alreadyLiked) {
+        const { error } = await supabase
+          .from("comment_likes")
+          .delete()
+          .eq("comment_id", cid)
+          .eq("user_id", uid);
+
+        if (error) {
+          setLikersByCommentId((prev) => ({
+            ...prev,
+            [cid]: currentLikers,
+          }));
+        } else if (onProfileXpUpdated && onShowXpToast) {
+          await awardXpAndSyncProfile({
+            userId: uid,
+            currentXp: currentUser.xp ?? 0,
+            xpAmount: -ATELIER_COMMENT_LIKE_XP,
+            reason: "Perdeu EXP por descurtir o comentário (-3 EXP)",
+            onProfileXpUpdated,
+            onShowXpToast,
+          });
+        }
+      } else {
+        const { error } = await supabase.from("comment_likes").insert({
+          comment_id: cid,
+          user_id: uid,
+        });
+
+        if (error) {
+          setLikersByCommentId((prev) => ({
+            ...prev,
+            [cid]: currentLikers,
+          }));
+        } else {
+          const commentOwnerId = findCommentOwnerId(cid);
+          if (commentOwnerId && activeCommentsPost) {
+            void createCommentNotification({
+              recipientUserId: commentOwnerId,
+              type: "like",
+              postId: String(activeCommentsPost.id),
+              commentId: cid,
+            });
+          }
+          void loadAuthorsMeta([uid]);
+
+          if (onProfileXpUpdated && onShowXpToast) {
+            await awardXpAndSyncProfile({
+              userId: uid,
+              currentXp: currentUser.xp ?? 0,
+              xpAmount: ATELIER_COMMENT_LIKE_XP,
+              reason: "Curtiu um comentário (+3 EXP)",
+              onProfileXpUpdated,
+              onShowXpToast,
+            });
+          }
+        }
+      }
+    } finally {
+      setTogglingCommentLikeId(null);
+    }
   };
 
   const handleLikeClick = async (postId: string) => {
@@ -568,6 +1091,14 @@ export function AtelierFeed({
         ...prev,
         [pid]: [...(prev[pid] ?? []), created],
       }));
+      setLikersByCommentId((prev) => ({
+        ...prev,
+        [created.id]: prev[created.id] ?? [],
+      }));
+      setRepliesByCommentId((prev) => ({
+        ...prev,
+        [created.id]: prev[created.id] ?? [],
+      }));
       setCommentDraft("");
 
       await loadAuthorsMeta([uid]);
@@ -612,6 +1143,25 @@ export function AtelierFeed({
           ...prev,
           [pid]: (prev[pid] ?? []).filter((item) => String(item.id) !== cid),
         }));
+        setLikersByCommentId((prev) => {
+          const next = { ...prev };
+          delete next[cid];
+          return next;
+        });
+        setRepliesByCommentId((prev) => {
+          const next = { ...prev };
+          delete next[cid];
+          return next;
+        });
+        if (likesModalCommentId === cid) {
+          setLikesModalCommentId(null);
+        }
+        if (replyingToCommentId === cid) {
+          setReplyingToCommentId(null);
+        }
+        if (expandedRepliesCommentId === cid) {
+          setExpandedRepliesCommentId(null);
+        }
 
         if (onProfileXpUpdated && onShowXpToast) {
           await awardXpAndSyncProfile({
@@ -962,6 +1512,16 @@ export function AtelierFeed({
                       comment.created_at
                     );
                     const badge = getActiveBadgeForUser(uid, displayLevel);
+                    const commentLikers = likersByCommentId[cid] ?? [];
+                    const isCommentLiked = currentUser
+                      ? commentLikers.includes(String(currentUser.id))
+                      : false;
+                    const commentLikeCount = commentLikers.length;
+                    const commentReplies = repliesByCommentId[cid] ?? [];
+                    const commentReplyCount = commentReplies.length;
+                    const isRepliesExpanded = expandedRepliesCommentId === cid;
+                    const isReplyingHere = replyingToCommentId === cid;
+                    const isCommentHighlighted = highlightedCommentId === cid;
 
                     return (
                       <div
@@ -971,6 +1531,14 @@ export function AtelierFeed({
                           isCommentAuthorAdmin
                             ? "art-comment-item admin-comment-item"
                             : "art-comment-item"
+                        }
+                        style={
+                          isCommentHighlighted
+                            ? {
+                                backgroundColor: "rgba(251, 191, 36, 0.16)",
+                                borderRadius: "10px",
+                              }
+                            : undefined
                         }
                       >
                         <AvatarWithFrame
@@ -1019,6 +1587,284 @@ export function AtelierFeed({
                           </div>
 
                           <p className="art-comment-text">{comment.content}</p>
+
+                          <div
+                            className="comment-actions-row"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "10px",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                disabled={togglingCommentLikeId === cid}
+                                onClick={() => void handleToggleCommentLike(cid)}
+                                aria-pressed={isCommentLiked}
+                                aria-label={
+                                  isCommentLiked
+                                    ? "Descurtir comentário"
+                                    : "Curtir comentário"
+                                }
+                                title={
+                                  isCommentLiked ? "Remover curtida" : "Curtir"
+                                }
+                                style={{
+                                  background: "transparent",
+                                  border: "none",
+                                  padding: "2px 4px",
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  color: isCommentLiked ? "#e11d48" : "inherit",
+                                  fontSize: "0.95rem",
+                                  lineHeight: 1,
+                                }}
+                              >
+                                <span aria-hidden="true">
+                                  {isCommentLiked ? "♥" : "♡"}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCommentLikesModal(cid)}
+                                aria-label={`Ver quem curtiu o comentário (${commentLikeCount})`}
+                                title="Ver quem curtiu"
+                                style={{
+                                  background: "transparent",
+                                  border: "none",
+                                  padding: "2px 4px",
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  fontSize: "0.85rem",
+                                  fontWeight: 600,
+                                  color: "inherit",
+                                  lineHeight: 1,
+                                }}
+                              >
+                                <span>{commentLikeCount}</span>
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleToggleRepliesSection(cid)}
+                              aria-label={`Ver respostas do comentário (${commentReplyCount})`}
+                              title="Ver respostas"
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                padding: "2px 4px",
+                                cursor: "pointer",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "5px",
+                                fontSize: "0.85rem",
+                                fontWeight: 600,
+                                color: "inherit",
+                                lineHeight: 1,
+                              }}
+                            >
+                              <CommentBubbleIconSvg />
+                              <span>{commentReplyCount}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleStartReplyToComment(cid)}
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                padding: "2px 4px",
+                                cursor: "pointer",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                fontSize: "0.8rem",
+                                fontWeight: 600,
+                                color: "inherit",
+                                opacity: 0.85,
+                                lineHeight: 1,
+                              }}
+                            >
+                              Responder
+                            </button>
+                          </div>
+
+                          {(isRepliesExpanded || isReplyingHere) && (
+                            <div
+                              style={{
+                                marginTop: "8px",
+                                paddingLeft: "10px",
+                                borderLeft:
+                                  "2px solid rgba(148, 163, 184, 0.35)",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "8px",
+                              }}
+                            >
+                              {commentReplies.map((reply) => {
+                                const rid = String(reply.id);
+                                const rUid = String(reply.user_id);
+                                const isCurrentUserReply =
+                                  Boolean(currentUser?.id) &&
+                                  rUid === String(currentUser?.id);
+                                const rMeta = authorsById[rUid];
+                                const isReplyAuthorAdmin = isAdminAccount({
+                                  userId: rUid,
+                                  email: isCurrentUserReply
+                                    ? currentUser?.email
+                                    : null,
+                                });
+                                const rName =
+                                  (isCurrentUserReply
+                                    ? currentUser?.name
+                                    : null) ||
+                                  rMeta?.fullName ||
+                                  reply.author_name ||
+                                  "Membro";
+                                const rAvatar = isCurrentUserReply
+                                  ? resolveAvatarUrl(
+                                      currentUser?.avatarUrl,
+                                      rMeta?.avatarUrl,
+                                      reply.author_avatar
+                                    )
+                                  : resolveAvatarUrl(
+                                      rMeta?.avatarUrl,
+                                      reply.author_avatar
+                                    );
+                                const rLevel = rMeta?.level ?? 0;
+                                const rTime = formatFullDateAndTime(
+                                  reply.created_at
+                                );
+                                const isReplyHighlighted =
+                                  highlightedReplyId === rid;
+
+                                return (
+                                  <div
+                                    key={rid}
+                                    data-reply-id={rid}
+                                    className="art-comment-item"
+                                    style={{
+                                      padding: "6px",
+                                      alignItems: "flex-start",
+                                      backgroundColor: isReplyHighlighted
+                                        ? "rgba(251, 191, 36, 0.22)"
+                                        : undefined,
+                                      borderRadius: isReplyHighlighted
+                                        ? "8px"
+                                        : undefined,
+                                    }}
+                                  >
+                                    <AvatarWithFrame
+                                      src={rAvatar}
+                                      name={rName}
+                                      level={rLevel}
+                                      size="sm"
+                                      onClick={
+                                        onOpenUserProfile
+                                          ? () => onOpenUserProfile(rUid)
+                                          : undefined
+                                      }
+                                    />
+
+                                    <div className="art-comment-body">
+                                      <div className="art-comment-meta">
+                                        <div className="comment-author-row">
+                                          <button
+                                            type="button"
+                                            className="comment-author-btn"
+                                            onClick={() =>
+                                              onOpenUserProfile?.(rUid)
+                                            }
+                                          >
+                                            {rName}
+                                          </button>
+                                          {isReplyAuthorAdmin && (
+                                            <AdminBadge compact />
+                                          )}
+                                        </div>
+                                        {rTime && <span>{rTime}</span>}
+                                      </div>
+
+                                      <p className="art-comment-text">
+                                        {reply.content}
+                                      </p>
+                                    </div>
+
+                                    {isCurrentUserReply && (
+                                      <button
+                                        type="button"
+                                        className="art-comment-delete-btn"
+                                        disabled={busyDeleteReplyId === rid}
+                                        onClick={() =>
+                                          void handleDeleteReply(cid, rid)
+                                        }
+                                      >
+                                        {busyDeleteReplyId === rid
+                                          ? "Excluindo..."
+                                          : "Excluir"}
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+
+                              {isReplyingHere && currentUser && (
+                                <form
+                                  className="comment-composer-form"
+                                  style={{ marginTop: "2px" }}
+                                  onSubmit={(event) =>
+                                    void handleReplySubmit(
+                                      event,
+                                      String(activeCommentsPost.id),
+                                      cid
+                                    )
+                                  }
+                                >
+                                  <input
+                                    type="text"
+                                    className="comment-composer-input"
+                                    placeholder={`Responder a ${displayName}...`}
+                                    value={replyDraft}
+                                    maxLength={500}
+                                    disabled={busyReplyCommentId === cid}
+                                    onChange={(event) => {
+                                      setReplyDraft(event.target.value);
+                                      if (replyError) setReplyError(null);
+                                    }}
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="comment-composer-submit"
+                                    disabled={
+                                      busyReplyCommentId === cid ||
+                                      !replyDraft.trim()
+                                    }
+                                  >
+                                    {busyReplyCommentId === cid
+                                      ? "Enviando..."
+                                      : "Responder"}
+                                  </button>
+                                </form>
+                              )}
+
+                              {replyError && (
+                                <div className="form-feedback form-feedback-error">
+                                  {replyError}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {isCurrentUserComment && (
@@ -1091,6 +1937,96 @@ export function AtelierFeed({
                     Entrar para comentar
                   </button>
                 </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {likesModalCommentId && (
+        <div
+          className="shop-modal-backdrop"
+          style={{ zIndex: 1200 }}
+          onClick={() => setLikesModalCommentId(null)}
+        >
+          <div
+            className="shop-modal-card"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="shop-modal-header">
+              <h2>Quem curtiu ({activeLikesModalUsers.length})</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                aria-label="Fechar quem curtiu"
+                onClick={() => setLikesModalCommentId(null)}
+              >
+                ✕
+              </button>
+            </header>
+
+            <div className="art-comments-list">
+              {activeLikesModalUsers.length === 0 ? (
+                <div className="art-comments-empty">
+                  Nenhuma curtida neste comentário ainda.
+                </div>
+              ) : (
+                activeLikesModalUsers.map((likerId) => {
+                  const meta = authorsById[likerId];
+                  const isMe =
+                    Boolean(currentUser?.id) &&
+                    String(currentUser?.id) === likerId;
+                  const likerName =
+                    (isMe ? currentUser?.name : null) ||
+                    meta?.fullName ||
+                    "Membro";
+                  const likerAvatar = isMe
+                    ? resolveAvatarUrl(currentUser?.avatarUrl, meta?.avatarUrl)
+                    : resolveAvatarUrl(meta?.avatarUrl);
+                  const likerLevel = meta?.level ?? 0;
+
+                  return (
+                    <div key={likerId} className="art-comment-item">
+                      <AvatarWithFrame
+                        src={likerAvatar}
+                        name={likerName}
+                        level={likerLevel}
+                        size="sm"
+                        onClick={
+                          onOpenUserProfile
+                            ? () => {
+                                setLikesModalCommentId(null);
+                                onOpenUserProfile(likerId);
+                              }
+                            : undefined
+                        }
+                      />
+
+                      <div className="art-comment-body">
+                        <div className="comment-author-row">
+                          {onOpenUserProfile ? (
+                            <button
+                              type="button"
+                              className="comment-author-btn"
+                              onClick={() => {
+                                setLikesModalCommentId(null);
+                                onOpenUserProfile(likerId);
+                              }}
+                            >
+                              {likerName}
+                            </button>
+                          ) : (
+                            <span>{likerName}</span>
+                          )}
+                          {isAdminAccount({
+                            userId: likerId,
+                            email: isMe ? currentUser?.email : null,
+                          }) && <AdminBadge compact />}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>

@@ -5,7 +5,10 @@ import { AdminNotifyModal } from "./components/AdminNotifyModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
 import { AdminShippingSpecsModal } from "./components/AdminShippingSpecsModal";
 import { ArtLikesModal } from "./components/ArtLikesModal";
-import { AtelierFeed } from "./components/AtelierFeed";
+import {
+  AtelierFeed,
+  type AtelierCommentFocusTarget,
+} from "./components/AtelierFeed";
 import { AvatarWithFrame } from "./components/AvatarWithFrame";
 import { CardInstallmentNotice } from "./components/CardInstallmentNotice";
 import {
@@ -91,6 +94,13 @@ interface LikesModalTarget {
   title: string;
 }
 
+type AppNotificationItem = StoreNotificationItem & {
+  source?: "store" | "comment_notification";
+  commentNotificationId?: string;
+  commentId?: string | null;
+  replyId?: string | null;
+};
+
 const MOBILE_MEDIA_QUERY = "(max-width: 768px)";
 
 function getIsMobileViewport(): boolean {
@@ -159,10 +169,10 @@ function getOrderTotalAmount(order: OrderRecord | undefined): number {
 
   const itemsSum = Array.isArray(order.items)
     ? order.items.reduce(
-        (sum, item) =>
-          sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
-        0
-      )
+      (sum, item) =>
+        sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
+      0
+    )
     : 0;
   const shippingValue = Number(
     (order as unknown as { shippingValue?: number }).shippingValue ?? 0
@@ -682,12 +692,56 @@ function CommentBubbleIconSvg() {
   );
 }
 
+interface CommentNotificationRow {
+  id: string;
+  recipient_user_id: string;
+  actor_user_id: string;
+  actor_name: string;
+  actor_avatar?: string | null;
+  type: "like" | "reply";
+  post_id: string;
+  comment_id: string;
+  reply_id?: string | null;
+  preview_text?: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+function mapCommentNotificationRow(
+  row: CommentNotificationRow
+): AppNotificationItem {
+  const isReply = row.type === "reply";
+  const actor = String(row.actor_name || "Alguém").trim();
+  const preview = String(row.preview_text || "").trim();
+
+  return {
+    id: `cnotif_${String(row.id)}`,
+    type: "atelier",
+    title: isReply
+      ? `${actor} respondeu ao seu comentário`
+      : `${actor} curtiu seu comentário`,
+    message: isReply
+      ? preview || "Clique para abrir e visualizar a resposta."
+      : "Clique para abrir o comentário.",
+    targetPage: "atelier",
+    artId: null,
+    postId: String(row.post_id),
+    createdAt: row.created_at || new Date().toISOString(),
+    source: "comment_notification",
+    commentNotificationId: String(row.id),
+    commentId: String(row.comment_id),
+    replyId: row.reply_id ? String(row.reply_id) : null,
+  };
+}
+
 export function App() {
   const [adminNotifyModalOpen, setAdminNotifyModalOpen] = useState(false);
   const [adminShippingModalOpen, setAdminShippingModalOpen] = useState(false);
 
   const isMobileViewport = useIsMobileViewport();
   const [activePage, setActivePage] = useState<"gallery" | "atelier">("gallery");
+  const [atelierFocusTarget, setAtelierFocusTarget] =
+    useState<AtelierCommentFocusTarget | null>(null);
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
   const hamburgerRef = useRef<HTMLDivElement | null>(null);
 
@@ -742,7 +796,7 @@ export function App() {
   const [reviewsModalArt, setReviewsModalArt] = useState<ArtItem | null>(null);
 
   const [unreadNotifications, setUnreadNotifications] = useState<
-    StoreNotificationItem[]
+    AppNotificationItem[]
   >([]);
   const [updatePopupOpen, setUpdatePopupOpen] = useState(false);
   const [pushStatusMessage, setPushStatusMessage] = useState<string | null>(
@@ -760,6 +814,38 @@ export function App() {
   const [cartModalOpen, setCartModalOpen] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
+
+  const fetchAllUnreadNotifications = async (
+    userId: string
+  ): Promise<AppNotificationItem[]> => {
+    const [storeList, commentRes] = await Promise.all([
+      fetchUnreadStoreNotifications(userId),
+      supabase
+        .from("comment_notifications")
+        .select(
+          "id, recipient_user_id, actor_user_id, actor_name, actor_avatar, type, post_id, comment_id, reply_id, preview_text, is_read, created_at"
+        )
+        .eq("recipient_user_id", userId)
+        .eq("is_read", false)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    const mappedStore: AppNotificationItem[] = storeList.map((n) => ({
+      ...n,
+      source: "store",
+    }));
+
+    const mappedComments: AppNotificationItem[] =
+      !commentRes.error && Array.isArray(commentRes.data)
+        ? (commentRes.data as CommentNotificationRow[]).map(
+          mapCommentNotificationRow
+        )
+        : [];
+
+    return [...mappedComments, ...mappedStore].sort((a, b) =>
+      String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    );
+  };
 
   const hasCompletedFirstPurchase = useMemo(
     () => orders.some((order) => isOrderPaid(order)),
@@ -918,7 +1004,7 @@ export function App() {
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => {});
+    ensureServiceWorkerRegistration().catch(() => { });
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -980,7 +1066,7 @@ export function App() {
 
       if (loadedUser) {
         const [unread, subscribed] = await Promise.all([
-          fetchUnreadStoreNotifications(loadedUser.id),
+          fetchAllUnreadNotifications(loadedUser.id),
           isPushSubscribedOnDevice(),
           fetchMyLevelProfile(loadedUser.id),
         ]);
@@ -1018,39 +1104,77 @@ export function App() {
       };
     };
 
-    const channel = supabase
-      .channel(`store-notifs-${currentUser.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "store_notifications",
-        },
-        (payload: RealtimeNotificationPayload) => {
-          const row = payload.new;
-          if (!row?.id || !row?.title) return;
+    type RealtimeCommentNotificationPayload = {
+      new?: CommentNotificationRow;
+    };
 
-          const newItem: StoreNotificationItem = {
-            id: row.id,
-            type: row.type === "atelier" ? "atelier" : "artwork",
-            title: row.title,
-            message: row.message || "",
-            targetPage: row.target_page === "atelier" ? "atelier" : "gallery",
-            artId: row.art_id ?? null,
-            postId: row.post_id ?? null,
-            createdAt: row.created_at || new Date().toISOString(),
+    const channel = supabase.channel(`store-notifs-${currentUser.id}`);
+
+    channel.on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "store_notifications",
+      },
+      (payload) => {
+        const row = (payload as {
+          new?: {
+            id?: string;
+            type?: "artwork" | "atelier";
+            title?: string;
+            message?: string;
+            target_page?: "gallery" | "atelier";
+            art_id?: number | null;
+            post_id?: string | null;
+            created_at?: string;
           };
+        }).new;
+        if (!row?.id || !row?.title) return;
 
-          setUnreadNotifications((prev) => {
-            if (prev.some((item) => item.id === newItem.id)) return prev;
-            return [newItem, ...prev];
-          });
-          setPushStatusMessage(null);
-          setUpdatePopupOpen(true);
-        }
-      )
-      .subscribe();
+        const newItem: AppNotificationItem = {
+          id: row.id,
+          type: row.type === "atelier" ? "atelier" : "artwork",
+          title: row.title,
+          message: row.message || "",
+          targetPage: row.target_page === "atelier" ? "atelier" : "gallery",
+          artId: row.art_id ?? null,
+          postId: row.post_id ?? null,
+          createdAt: row.created_at || new Date().toISOString(),
+          source: "store",
+        };
+
+        setUnreadNotifications((prev) => {
+          if (prev.some((item) => item.id === newItem.id)) return prev;
+          return [newItem, ...prev];
+        });
+        setPushStatusMessage(null);
+        setUpdatePopupOpen(true);
+      }
+    );
+
+    channel.on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "comment_notifications",
+        filter: `recipient_user_id=eq.${currentUser.id}`,
+      },
+      (payload) => {
+        const row = (payload as unknown as { new?: CommentNotificationRow }).new;
+        if (!row?.id || row.is_read) return;
+
+        const mapped = mapCommentNotificationRow(row);
+        setUnreadNotifications((prev) => {
+          if (prev.some((item) => item.id === mapped.id)) return prev;
+          return [mapped, ...prev];
+        });
+      }
+    );
+
+
+    channel.subscribe();
 
     return () => {
       supabase.removeChannel(channel);
@@ -1064,7 +1188,7 @@ export function App() {
         const sameNameAsCurrentUser =
           currentUser &&
           post.author.trim().toLowerCase() ===
-            currentUser.fullName.trim().toLowerCase();
+          currentUser.fullName.trim().toLowerCase();
         return {
           ...post,
           userId: sameNameAsCurrentUser ? currentUser.id : undefined,
@@ -1227,11 +1351,39 @@ export function App() {
     setUpdatePopupOpen(false);
     setUnreadNotifications([]);
     if (currentUser) {
-      await markNotificationsAsSeen(currentUser.id);
+      await Promise.all([
+        markNotificationsAsSeen(currentUser.id),
+        supabase
+          .from("comment_notifications")
+          .update({ is_read: true })
+          .eq("recipient_user_id", currentUser.id)
+          .eq("is_read", false),
+      ]);
     }
   };
 
-  const handleNavigateNotification = async (item: StoreNotificationItem) => {
+  const handleNavigateNotification = async (item: AppNotificationItem) => {
+    if (item.source === "comment_notification" && item.commentId) {
+      setActivePage("atelier");
+      setAtelierFocusTarget({
+        postId: String(item.postId || "1"),
+        commentId: String(item.commentId),
+        replyId: item.replyId ? String(item.replyId) : null,
+        nonce: Date.now(),
+      });
+      setUpdatePopupOpen(false);
+      setUnreadNotifications((prev) =>
+        prev.filter((n) => n.id !== item.id)
+      );
+      if (item.commentNotificationId) {
+        await supabase
+          .from("comment_notifications")
+          .update({ is_read: true })
+          .eq("id", item.commentNotificationId);
+      }
+      return;
+    }
+
     setActivePage(item.targetPage);
     if (item.targetPage === "gallery" && item.artId) {
       const targetArt = arts.find((a) => a.id === item.artId);
@@ -1254,9 +1406,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-          (res.ok
-            ? "Notificações ativadas neste aparelho!"
-            : "Não foi possível ativar as notificações.")
+        (res.ok
+          ? "Notificações ativadas neste aparelho!"
+          : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -1274,9 +1426,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-        (res.ok
-          ? "Notificações desativadas neste aparelho."
-          : "Não foi possível desativar as notificações.")
+      (res.ok
+        ? "Notificações desativadas neste aparelho."
+        : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -1284,7 +1436,15 @@ export function App() {
   };
 
   const handleBellClick = async () => {
-    const subscribed = await isPushSubscribedOnDevice();
+    const [subscribed, allUnread] = await Promise.all([
+      isPushSubscribedOnDevice(),
+      currentUser
+        ? fetchAllUnreadNotifications(currentUser.id)
+        : Promise.resolve(unreadNotifications),
+    ]);
+    if (currentUser) {
+      setUnreadNotifications(allUnread);
+    }
     setIsPushEnabled(subscribed);
     setPushStatusMessage(null);
     setUpdatePopupOpen(true);
@@ -1303,24 +1463,24 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-          item.artId === art.id
-            ? { ...item, category: art.category, shippingSpec: spec }
-            : item
-        )
+        item.artId === art.id
+          ? { ...item, category: art.category, shippingSpec: spec }
+          : item
+      )
       : [
-          ...cartItems,
-          {
-            artId: art.id,
-            title: art.title,
-            price: art.price,
-            priceValue: art.priceValue,
-            cover: art.cover,
-            measures: art.measures,
-            quantity: 1,
-            category: art.category,
-            shippingSpec: spec,
-          },
-        ];
+        ...cartItems,
+        {
+          artId: art.id,
+          title: art.title,
+          price: art.price,
+          priceValue: art.priceValue,
+          cover: art.cover,
+          measures: art.measures,
+          quantity: 1,
+          category: art.category,
+          shippingSpec: spec,
+        },
+      ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -1547,7 +1707,7 @@ export function App() {
           db.getCart(res.user.id),
           db.getOrdersByUser(res.user.id),
           db.getArtsEngagement(res.user.id),
-          fetchUnreadStoreNotifications(res.user.id),
+          fetchAllUnreadNotifications(res.user.id),
           isPushSubscribedOnDevice(),
           fetchMyLevelProfile(res.user.id),
         ]);
@@ -1622,6 +1782,7 @@ export function App() {
     setPaidEntriesForAdmin([]);
     setUnreadNotifications([]);
     setUpdatePopupOpen(false);
+    setAtelierFocusTarget(null);
     setUserMenuOpen(false);
     setAdminOrdersModalOpen(false);
     setAdminNotifyModalOpen(false);
@@ -1675,11 +1836,11 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-        id: currentUser.id,
-        name: currentUser.fullName,
-        avatarUrl: currentUser.avatarUrl,
-        xp: userXp,
-      }
+      id: currentUser.id,
+      name: currentUser.fullName,
+      avatarUrl: currentUser.avatarUrl,
+      xp: userXp,
+    }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -1727,9 +1888,8 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${
-              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-            }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+              }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
@@ -1920,9 +2080,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "gallery" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -1933,9 +2092,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "atelier" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -2010,9 +2168,8 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${
-                            isAvailable ? "status-available" : "status-sold"
-                          }`}
+                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
+                            }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -2055,9 +2212,8 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${
-                                isInCart ? "in-cart" : ""
-                              }`}
+                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
+                                }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -2085,9 +2241,8 @@ export function App() {
                           >
                             <button
                               type="button"
-                              className={`art-like-btn ${isLiked ? "liked" : ""} ${
-                                !currentUser ? "guest-lock" : ""
-                              }`}
+                              className={`art-like-btn ${isLiked ? "liked" : ""} ${!currentUser ? "guest-lock" : ""
+                                }`}
                               onClick={() => handleToggleLike(art.id)}
                               aria-label={
                                 currentUser
@@ -2166,6 +2321,8 @@ export function App() {
                 }
                 onProfileXpUpdated={handleAtelierProfileXpUpdated}
                 onShowXpToast={setRightXpToast}
+                focusTarget={atelierFocusTarget}
+                onClearFocusTarget={() => setAtelierFocusTarget(null)}
               />
             </div>
           )}

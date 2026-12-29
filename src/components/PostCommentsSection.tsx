@@ -126,6 +126,11 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
   const [authorsById, setAuthorsById] = useState<
     Record<string, AuthorProfileMeta>
   >({});
+  const [likeCountsByCommentId, setLikeCountsByCommentId] = useState<
+    Record<string, number>
+  >({});
+  const [likedCommentIds, setLikedCommentIds] = useState<string[]>([]);
+  const [togglingLikeId, setTogglingLikeId] = useState<string | null>(null);
   const [newComment, setNewComment] = useState("");
   const [commentError, setCommentError] = useState<string | null>(null);
   const [brokenAvatarIds, setBrokenAvatarIds] = useState<Record<string, boolean>>(
@@ -139,6 +144,37 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
 
   const syncCount = (nextList: CommentRow[]) => {
     onCommentsCountChange?.(nextList.length);
+  };
+
+  const loadCommentLikes = async (commentIds: string[]) => {
+    if (commentIds.length === 0) {
+      setLikeCountsByCommentId({});
+      setLikedCommentIds([]);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("comment_likes")
+      .select("comment_id, user_id")
+      .in("comment_id", commentIds);
+
+    if (error || !Array.isArray(data)) {
+      return;
+    }
+
+    const nextCounts: Record<string, number> = {};
+    const nextLiked = new Set<string>();
+
+    for (const row of data) {
+      const cId = String(row.comment_id);
+      nextCounts[cId] = (nextCounts[cId] ?? 0) + 1;
+      if (currentUserId && String(row.user_id) === String(currentUserId)) {
+        nextLiked.add(cId);
+      }
+    }
+
+    setLikeCountsByCommentId(nextCounts);
+    setLikedCommentIds(Array.from(nextLiked));
   };
 
   const loadCommentsAndProfiles = async () => {
@@ -159,6 +195,8 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
       const list: CommentRow[] = Array.isArray(rows) ? rows : [];
       setComments(list);
       syncCount(list);
+
+      await loadCommentLikes(list.map((c) => String(c.id)));
 
       const uniqueIds = Array.from(
         new Set(list.map((c) => String(c.user_id)).filter(Boolean))
@@ -191,13 +229,73 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
 
   useEffect(() => {
     void loadCommentsAndProfiles();
-  }, [postId]);
+  }, [postId, currentUserId]);
 
   useEffect(() => {
     if (currentUserAvatar && isValidImageSource(currentUserAvatar)) {
       setBrokenAvatarIds({});
     }
   }, [currentUserAvatar]);
+
+  const handleToggleCommentLike = async (commentId: string) => {
+    if (!currentUserId || !commentId || togglingLikeId === commentId) return;
+
+    const alreadyLiked = likedCommentIds.includes(commentId);
+    const prevCount = likeCountsByCommentId[commentId] ?? 0;
+
+    setTogglingLikeId(commentId);
+    setLikedCommentIds((prev) =>
+      alreadyLiked ? prev.filter((id) => id !== commentId) : [...prev, commentId]
+    );
+    setLikeCountsByCommentId((prev) => ({
+      ...prev,
+      [commentId]: Math.max(0, prevCount + (alreadyLiked ? -1 : 1)),
+    }));
+
+    try {
+      if (alreadyLiked) {
+        const { error } = await supabase
+          .from("comment_likes")
+          .delete()
+          .eq("comment_id", commentId)
+          .eq("user_id", String(currentUserId));
+
+        if (error) {
+          setLikedCommentIds((prev) => [...prev, commentId]);
+          setLikeCountsByCommentId((prev) => ({
+            ...prev,
+            [commentId]: prevCount,
+          }));
+        }
+      } else {
+        const { error } = await supabase
+          .from("comment_likes")
+          .insert({
+            comment_id: commentId,
+            user_id: String(currentUserId),
+          });
+
+        if (error) {
+          setLikedCommentIds((prev) => prev.filter((id) => id !== commentId));
+          setLikeCountsByCommentId((prev) => ({
+            ...prev,
+            [commentId]: prevCount,
+          }));
+        } else {
+          const xpRes = await grantXpForAction(
+            String(currentUserId),
+            "like_comment",
+            commentId
+          );
+          if (xpRes && onXpFeedback) {
+            onXpFeedback(xpRes);
+          }
+        }
+      }
+    } finally {
+      setTogglingLikeId(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -367,6 +465,9 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
               displayLevel
             );
 
+            const isCommentLiked = likedCommentIds.includes(String(comment.id));
+            const commentLikeCount = likeCountsByCommentId[String(comment.id)] ?? 0;
+
             return (
               <div
                 key={comment.id}
@@ -417,6 +518,26 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
                   </div>
 
                   <p className="art-comment-text">{comment.content}</p>
+
+                  <div className="comment-actions-row">
+                    <button
+                      type="button"
+                      disabled={!currentUserId || togglingLikeId === comment.id}
+                      onClick={() => void handleToggleCommentLike(String(comment.id))}
+                      aria-pressed={isCommentLiked}
+                      aria-label={
+                        isCommentLiked
+                          ? "Descurtir comentário"
+                          : "Curtir comentário"
+                      }
+                      className={`comment-like-btn ${isCommentLiked ? "liked" : ""}`}
+                    >
+                      <span aria-hidden="true">
+                        {isCommentLiked ? "♥" : "♡"}
+                      </span>
+                      <span>{commentLikeCount}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {isCurrentUserComment && (

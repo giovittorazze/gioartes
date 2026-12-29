@@ -1989,7 +1989,7 @@ img.modal-avatar-preview,
   display: block;
 }
 
-/* Avatar e quadro centralizado no Perfil de usuário */
+/* Avatar e quadro no Perfil de usuário */
 .visited-profile-modal {
   max-width: 680px;
 }
@@ -2006,16 +2006,6 @@ img.modal-avatar-preview,
   gap: 10px;
   width: 100%;
   margin: 0 auto;
-}
-
-.visited-profile-modal .profile-hero-card>*,
-.visited-profile-modal .user-profile-hero>*,
-.visited-profile-modal .profile-identity-card>*,
-.visited-profile-modal .profile-header-card>* {
-  margin-left: auto;
-  margin-right: auto;
-  text-align: center;
-  justify-content: center;
 }
 
 .visited-profile-modal .avatar-framed-wrapper,
@@ -2359,6 +2349,46 @@ img.modal-avatar-preview,
   line-height: 1.5;
   color: var(--text-secondary);
   word-break: break-word;
+}
+
+.comment-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.comment-like-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease,
+    border-color 0.14s ease, color 0.14s ease;
+}
+
+.comment-like-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(212, 175, 55, 0.65);
+  color: var(--brand-violet);
+}
+
+.comment-like-btn.liked {
+  border-color: #fecdd3;
+  background-color: var(--like-soft);
+  color: var(--like-active);
+}
+
+.comment-like-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
 
 .art-comment-delete-btn {
@@ -4354,50 +4384,25 @@ button.finalizar-compra:hover:not(:disabled) {
     box-shadow: 0 14px 28px rgba(16, 35, 62, 0.42);
   }
 
-  /* Centralização completa e layout estilo desktop do quadrante de perfil (até 768px) */
+  /* Layout seguro e visível do Perfil de usuário em <= 768px */
   .shop-modal-card.visited-profile-modal,
   .modal-card.visited-profile-modal,
   .visited-profile-modal {
-    align-items: stretch !important;
-    text-align: center !important;
+    max-height: 90dvh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    opacity: 1 !important;
+    visibility: visible !important;
   }
 
-  .visited-profile-modal>div:not(.shop-modal-header),
-  .visited-profile-modal>section,
-  .visited-profile-modal section,
-  .visited-profile-modal section>div,
-  .visited-profile-modal div.admin-profile-ring,
-  .visited-profile-modal [class*="admin-profile"],
-  .visited-profile-modal [class*="AdminProfile"],
-  .visited-profile-modal .profile-hero-card,
-  .visited-profile-modal .user-profile-hero,
-  .visited-profile-modal .profile-identity-card,
-  .visited-profile-modal .profile-header-card {
+  .visited-profile-modal > section {
     display: flex !important;
     flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    text-align: center !important;
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-  }
-
-  .visited-profile-modal div.admin-profile-ring>div,
-  .visited-profile-modal [class*="admin-profile"]>div,
-  .visited-profile-modal [class*="AdminProfile"]>div {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    text-align: center !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
+    opacity: 1 !important;
+    visibility: visible !important;
   }
 
   /* Impede que faixas/camadas decorativas atrás da foto estiquem em elipse larga */
@@ -4415,7 +4420,6 @@ button.finalizar-compra:hover:not(:disabled) {
     flex: 0 0 96px !important;
     border-radius: 50% !important;
     overflow: visible !important;
-    margin: 0 auto !important;
   }
 
   .visited-profile-modal .avatar-framed-wrapper~div:not([class*="badge"]):not([class*="Badge"]),
@@ -4446,8 +4450,6 @@ button.finalizar-compra:hover:not(:disabled) {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    margin: 0 auto !important;
-    align-self: center !important;
   }
 
   .visited-profile-modal .avatar-framed-wrapper::before,
@@ -4462,21 +4464,12 @@ button.finalizar-compra:hover:not(:disabled) {
     border-radius: 50% !important;
   }
 
-  .visited-profile-modal .avatar-framed-wrapper>*,
-  .visited-profile-modal [class*="avatar-frame"]>*,
-  .visited-profile-modal [class*="AvatarFrame"]>* {
-    margin-left: auto !important;
-    margin-right: auto !important;
-    align-self: center !important;
-  }
-
   .visited-profile-modal .visited-profile-avatar,
   .visited-profile-modal .user-profile-avatar,
   .visited-profile-modal .profile-header-avatar,
   .visited-profile-modal .avatar-framed-wrapper img,
   .visited-profile-modal [class*="avatar-frame"] img,
-  .visited-profile-modal [class*="AvatarFrame"] img,
-  .visited-profile-modal img {
+  .visited-profile-modal [class*="AvatarFrame"] img {
     position: relative !important;
     z-index: 2 !important;
     width: 76px !important;
@@ -4490,100 +4483,6 @@ button.finalizar-compra:hover:not(:disabled) {
     flex: 0 0 76px !important;
     object-fit: cover !important;
     object-position: center top !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    align-self: center !important;
-  }
-
-  /* Nome completo, badge de administrador, nível e descrição */
-  .visited-profile-modal h1,
-  .visited-profile-modal h2:not(.shop-modal-header h2),
-  .visited-profile-modal h3,
-  .visited-profile-modal h4,
-  .visited-profile-modal p,
-  .visited-profile-modal .admin-badge-pill,
-  .visited-profile-modal [class*="admin-badge"],
-  .visited-profile-modal [class*="AdminBadge"] {
-    margin-left: auto !important;
-    margin-right: auto !important;
-    text-align: center !important;
-    align-self: center !important;
-    width: fit-content;
-    max-width: 100%;
-  }
-
-  /* Grade e molduras das badges ocupando 100% da largura disponível */
-  .visited-profile-modal div[style*="grid-template-columns"] {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    align-self: stretch !important;
-    box-sizing: border-box !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-  }
-
-  .visited-profile-modal [class*="badges-list"],
-  .visited-profile-modal [class*="BadgesList"],
-  .visited-profile-modal [class*="badges-grid"],
-  .visited-profile-modal [class*="BadgesGrid"],
-  .visited-profile-modal [class*="unlocked-badges"],
-  .visited-profile-modal [class*="UnlockedBadges"] {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 10px !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    align-self: stretch !important;
-    box-sizing: border-box !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-  }
-
-  .visited-profile-modal div[style*="grid-template-columns"]>button,
-  .visited-profile-modal div[style*="grid-template-columns"]>div,
-  .visited-profile-modal div.admin-profile-ring>div>div[style*="min-width: 175px"],
-  .visited-profile-modal div.admin-profile-ring div[style*="border-radius: 14px"],
-  .visited-profile-modal [class*="admin-profile"] div[style*="border-radius: 14px"],
-  .visited-profile-modal [class*="AdminProfile"] div[style*="border-radius: 14px"],
-  .visited-profile-modal [class*="badge-destaque"],
-  .visited-profile-modal [class*="BadgeDestaque"],
-  .visited-profile-modal [class*="badge-showcase"],
-  .visited-profile-modal [class*="BadgeShowcase"],
-  .visited-profile-modal [class*="featured-badge"],
-  .visited-profile-modal [class*="FeaturedBadge"],
-  .visited-profile-modal [class*="badge-card"],
-  .visited-profile-modal [class*="BadgeCard"],
-  .visited-profile-modal [class*="badge-frame"],
-  .visited-profile-modal [class*="BadgeFrame"],
-  .visited-profile-modal [class*="unlocked-badge"],
-  .visited-profile-modal [class*="UnlockedBadge"],
-  .visited-profile-modal [class*="badge-item"],
-  .visited-profile-modal [class*="BadgeItem"],
-  .visited-profile-modal [class*="badge-row"],
-  .visited-profile-modal [class*="BadgeRow"] {
-    width: 100% !important;
-    min-width: 100% !important;
-    max-width: 100% !important;
-    min-height: 92px !important;
-    padding: 14px 14px !important;
-    border-radius: 16px !important;
-    background: linear-gradient(180deg, #ffffff 0%, #fffdf7 100%) !important;
-    border: 1px solid rgba(212, 175, 55, 0.55) !important;
-    box-shadow: 0 6px 18px rgba(16, 35, 62, 0.07) !important;
-    box-sizing: border-box !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    flex: 0 0 auto !important;
-    align-self: stretch !important;
-    justify-self: stretch !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    text-align: center !important;
-    gap: 6px !important;
   }
 
   /* Meus Pedidos no mobile */
@@ -4727,7 +4626,7 @@ button.finalizar-compra:hover:not(:disabled) {
   }
 }
 
-/* Até 425px: apenas 1 card por linha e badges em largura total */
+/* Até 425px: apenas 1 card por linha nas grades */
 @media (max-width: 425px) {
   .arts-grid-3x3 {
     grid-template-columns: minmax(0, 1fr);
@@ -4739,46 +4638,9 @@ button.finalizar-compra:hover:not(:disabled) {
   }
 
   .visited-profile-modal div[style*="grid-template-columns"] {
-    display: grid !important;
     grid-template-columns: minmax(0, 1fr) !important;
     width: 100% !important;
     max-width: 100% !important;
-    align-self: stretch !important;
-    box-sizing: border-box !important;
-  }
-
-  .visited-profile-modal [class*="badges-list"],
-  .visited-profile-modal [class*="BadgesList"],
-  .visited-profile-modal [class*="badges-grid"],
-  .visited-profile-modal [class*="BadgesGrid"],
-  .visited-profile-modal [class*="unlocked-badges"],
-  .visited-profile-modal [class*="UnlockedBadges"] {
-    width: 100% !important;
-    max-width: 100% !important;
-    align-self: stretch !important;
-  }
-
-  .visited-profile-modal div[style*="grid-template-columns"]>button,
-  .visited-profile-modal div[style*="grid-template-columns"]>div,
-  .visited-profile-modal div.admin-profile-ring>div>div[style*="min-width: 175px"],
-  .visited-profile-modal div.admin-profile-ring div[style*="border-radius: 14px"],
-  .visited-profile-modal [class*="admin-profile"] div[style*="border-radius: 14px"],
-  .visited-profile-modal [class*="AdminProfile"] div[style*="border-radius: 14px"],
-  .visited-profile-modal [class*="badge-card"],
-  .visited-profile-modal [class*="BadgeCard"],
-  .visited-profile-modal [class*="badge-frame"],
-  .visited-profile-modal [class*="BadgeFrame"],
-  .visited-profile-modal [class*="unlocked-badge"],
-  .visited-profile-modal [class*="UnlockedBadge"],
-  .visited-profile-modal [class*="badge-item"],
-  .visited-profile-modal [class*="BadgeItem"],
-  .visited-profile-modal [class*="badge-row"],
-  .visited-profile-modal [class*="BadgeRow"] {
-    width: 100% !important;
-    min-width: 100% !important;
-    max-width: 100% !important;
-    align-self: stretch !important;
-    justify-self: stretch !important;
     box-sizing: border-box !important;
   }
 }

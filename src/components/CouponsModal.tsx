@@ -10,10 +10,174 @@ interface CouponsModalProps {
   coupons: UserCoupon[];
   canClaimInstagramCoupon: boolean;
   claimingInstagramCoupon?: boolean;
+  userFriendsCount?: number;
+  userXp?: number;
+  userLevel?: number;
   onClaimInstagramCoupon: () => Promise<void> | void;
   onRequireLogin?: () => void;
   onClose: () => void;
 }
+
+interface LockedCouponRequirement {
+  id: string;
+  type: "discount" | "shipping";
+  category: "instagram" | "friends" | "level";
+  title: string;
+  description: string;
+  amount: number;
+  howToUnlock: string;
+  progressLabel: string;
+  remainingLabel: string;
+  progressPercent: number;
+}
+
+const FRIEND_COUPON_MILESTONES: Array<{
+  id: string;
+  friendsRequired: number;
+  type: "discount" | "shipping";
+  amount: number;
+  title: string;
+  description: string;
+  howToUnlock: string;
+}> = [
+  {
+    id: "locked_friends_50_shipping",
+    friendsRequired: 50,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom de Frete • 50 Amigos",
+    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 50 amigos.",
+    howToUnlock: "Tenha 50 amigos no site (ganha também +110 EXP).",
+  },
+  {
+    id: "locked_friends_100_discount",
+    friendsRequired: 100,
+    type: "discount",
+    amount: 40,
+    title: "Cupom de Desconto • 100 Amigos",
+    description: "Desconto de R$ 40 desbloqueado ao alcançar 100 amigos.",
+    howToUnlock: "Tenha 100 amigos no site (ganha também +250 EXP).",
+  },
+  {
+    id: "locked_friends_150_discount",
+    friendsRequired: 150,
+    type: "discount",
+    amount: 50,
+    title: "Cupom de Desconto • 150 Amigos",
+    description: "Desconto de R$ 50 desbloqueado ao alcançar 150 amigos.",
+    howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
+  },
+  {
+    id: "locked_friends_150_shipping",
+    friendsRequired: 150,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom de Frete • 150 Amigos",
+    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 150 amigos.",
+    howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
+  },
+  {
+    id: "locked_friends_200_discount",
+    friendsRequired: 200,
+    type: "discount",
+    amount: 60,
+    title: "Cupom de Desconto • 200 Amigos",
+    description: "Desconto de R$ 60 desbloqueado ao alcançar 200 amigos.",
+    howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
+  },
+  {
+    id: "locked_friends_200_shipping",
+    friendsRequired: 200,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom de Frete • 200 Amigos",
+    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 200 amigos.",
+    howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
+  },
+  {
+    id: "locked_friends_300_discount",
+    friendsRequired: 300,
+    type: "discount",
+    amount: 80,
+    title: "Cupom de Desconto • 300 Amigos",
+    description: "Desconto de R$ 80 desbloqueado ao alcançar 300 amigos.",
+    howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
+  },
+  {
+    id: "locked_friends_300_shipping",
+    friendsRequired: 300,
+    type: "shipping",
+    amount: 30,
+    title: "Cupom de Frete • 300 Amigos",
+    description: "Desconto de R$ 30 no frete desbloqueado ao alcançar 300 amigos.",
+    howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
+  },
+];
+
+const LEVEL_COUPON_MILESTONES: Array<{
+  id: string;
+  levelRequired: number;
+  type: "discount" | "shipping";
+  amount: number;
+  title: string;
+  description: string;
+  howToUnlock: string;
+}> = [
+  {
+    id: "locked_level_3_shipping",
+    levelRequired: 3,
+    type: "shipping",
+    amount: 15,
+    title: "Cupom de Frete • Nível 3",
+    description: "Desconto de R$ 15 no frete ao atingir o Nível 3 de EXP.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 3.",
+  },
+  {
+    id: "locked_level_5_discount",
+    levelRequired: 5,
+    type: "discount",
+    amount: 20,
+    title: "Cupom de Desconto • Nível 5",
+    description: "Desconto de R$ 20 em compras ao atingir o Nível 5 de EXP.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 5.",
+  },
+  {
+    id: "locked_level_8_shipping",
+    levelRequired: 8,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom de Frete • Nível 8",
+    description: "Desconto de R$ 25 no frete ao atingir o Nível 8 de EXP.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 8.",
+  },
+  {
+    id: "locked_level_10_discount",
+    levelRequired: 10,
+    type: "discount",
+    amount: 35,
+    title: "Cupom de Desconto • Nível 10",
+    description: "Desconto de R$ 35 em compras ao atingir o Nível 10 de EXP.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 10.",
+  },
+  {
+    id: "locked_level_12_discount",
+    levelRequired: 12,
+    type: "discount",
+    amount: 50,
+    title: "Cupom de Desconto • Nível 12",
+    description: "Desconto de R$ 50 em compras ao atingir o Nível 12 de EXP.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 12.",
+  },
+  {
+    id: "locked_level_15_discount",
+    levelRequired: 15,
+    type: "discount",
+    amount: 75,
+    title: "Cupom de Desconto • Nível 15",
+    description: "Desconto de R$ 75 em compras ao atingir o Nível 15 de EXP.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 15.",
+  },
+];
 
 function formatCurrency(value: number): string {
   return value.toLocaleString("pt-BR", {
@@ -29,16 +193,26 @@ function formatDateBr(isoDate?: string | null): string {
   return parsed.toLocaleDateString("pt-BR");
 }
 
+function estimateLevelFromXp(xp: number): number {
+  const safeXp = Math.max(0, Number(xp || 0));
+  return Math.min(15, Math.max(0, Math.floor(safeXp / 1000)));
+}
+
 export function CouponsModal({
   isOpen,
   coupons,
   canClaimInstagramCoupon,
   claimingInstagramCoupon = false,
+  userFriendsCount = 0,
+  userXp = 0,
+  userLevel,
   onClaimInstagramCoupon,
   onRequireLogin,
   onClose,
 }: CouponsModalProps) {
-  const [statusTab, setStatusTab] = useState<"available" | "used">("available");
+  const [statusTab, setStatusTab] = useState<"available" | "used" | "locked">(
+    "available"
+  );
   const [typeFilter, setTypeFilter] = useState<"all" | "discount" | "shipping">(
     "all"
   );
@@ -48,13 +222,118 @@ export function CouponsModal({
     [coupons]
   );
 
+  const effectiveLevel = useMemo(() => {
+    if (typeof userLevel === "number" && !Number.isNaN(userLevel)) {
+      return userLevel;
+    }
+    const maxCouponLevel = coupons.reduce(
+      (max, c) => Math.max(max, Number(c.minLevel || 0)),
+      0
+    );
+    return Math.max(estimateLevelFromXp(userXp), maxCouponLevel);
+  }, [userLevel, userXp, coupons]);
+
+  const lockedCoupons = useMemo<LockedCouponRequirement[]>(() => {
+    const safeFriends = Math.max(0, Number(userFriendsCount || 0));
+    const list: LockedCouponRequirement[] = [];
+
+    if (!hasInstagramCoupon) {
+      list.push({
+        id: "locked_instagram_follow",
+        type: "discount",
+        category: "instagram",
+        title: "Cupom Instagram @gioartes.oficial",
+        description:
+          "Cupom de desconto exclusivo para mandalas e desenhos ao seguir no Instagram.",
+        amount: INSTAGRAM_FOLLOW_COUPON_AMOUNT,
+        howToUnlock:
+          "Clique em 'Abrir Instagram' no card acima e resgate o cupom na sua conta.",
+        progressLabel: "0/1 resgate (0%)",
+        remainingLabel: "1 resgate pendente",
+        progressPercent: 0,
+      });
+    }
+
+    for (const milestone of FRIEND_COUPON_MILESTONES) {
+      const alreadyOwned = coupons.some(
+        (c) =>
+          c.type === milestone.type &&
+          Number(c.amount) === milestone.amount &&
+          String(c.title || "")
+            .toLowerCase()
+            .includes(`${milestone.friendsRequired} amigos`)
+      );
+
+      if (!alreadyOwned && safeFriends < milestone.friendsRequired) {
+        const remaining = milestone.friendsRequired - safeFriends;
+        const pct = Math.min(
+          100,
+          Math.max(0, Math.round((safeFriends / milestone.friendsRequired) * 100))
+        );
+        list.push({
+          id: milestone.id,
+          type: milestone.type,
+          category: "friends",
+          title: milestone.title,
+          description: milestone.description,
+          amount: milestone.amount,
+          howToUnlock: milestone.howToUnlock,
+          progressLabel: `${safeFriends}/${milestone.friendsRequired} amigos (${pct}%)`,
+          remainingLabel: `Faltam ${remaining} ${
+            remaining === 1 ? "amigo" : "amigos"
+          }`,
+          progressPercent: pct,
+        });
+      }
+    }
+
+    for (const milestone of LEVEL_COUPON_MILESTONES) {
+      const alreadyOwned = coupons.some(
+        (c) =>
+          c.type === milestone.type &&
+          Number(c.amount) === milestone.amount &&
+          Number(c.minLevel || 0) >= milestone.levelRequired
+      );
+
+      if (!alreadyOwned && effectiveLevel < milestone.levelRequired) {
+        const remainingLevels = milestone.levelRequired - effectiveLevel;
+        const pct = Math.min(
+          100,
+          Math.max(0, Math.round((effectiveLevel / milestone.levelRequired) * 100))
+        );
+        list.push({
+          id: milestone.id,
+          type: milestone.type,
+          category: "level",
+          title: milestone.title,
+          description: milestone.description,
+          amount: milestone.amount,
+          howToUnlock: milestone.howToUnlock,
+          progressLabel: `Nível ${effectiveLevel}/${milestone.levelRequired} (${pct}%)`,
+          remainingLabel: `Faltam ${remainingLevels} ${
+            remainingLevels === 1 ? "nível" : "níveis"
+          } de EXP`,
+          progressPercent: pct,
+        });
+      }
+    }
+
+    return list;
+  }, [coupons, hasInstagramCoupon, userFriendsCount, effectiveLevel]);
+
   const filteredCoupons = useMemo(() => {
+    if (statusTab === "locked") return [];
     return coupons.filter((coupon) => {
       if (coupon.status !== statusTab) return false;
       if (typeFilter !== "all" && coupon.type !== typeFilter) return false;
       return true;
     });
   }, [coupons, statusTab, typeFilter]);
+
+  const filteredLockedCoupons = useMemo(() => {
+    if (typeFilter === "all") return lockedCoupons;
+    return lockedCoupons.filter((item) => item.type === typeFilter);
+  }, [lockedCoupons, typeFilter]);
 
   const availableCount = useMemo(
     () => coupons.filter((c) => c.status === "available").length,
@@ -103,7 +382,13 @@ export function CouponsModal({
         <div className="shop-modal-header">
           <div>
             <h2>Meus Cupons</h2>
-            <p style={{ margin: "2px 0 0", fontSize: "0.82rem", color: "#64748b" }}>
+            <p
+              style={{
+                margin: "2px 0 0",
+                fontSize: "0.82rem",
+                color: "#64748b",
+              }}
+            >
               Você pode combinar 1 cupom de desconto (mandalas e desenhos) + 1
               cupom de frete por pedido.
             </p>
@@ -196,6 +481,13 @@ export function CouponsModal({
           >
             Utilizados ({usedCount})
           </button>
+          <button
+            type="button"
+            className={`category-btn ${statusTab === "locked" ? "active" : ""}`}
+            onClick={() => setStatusTab("locked")}
+          >
+            Bloqueados ({lockedCoupons.length})
+          </button>
         </div>
 
         <div
@@ -233,7 +525,163 @@ export function CouponsModal({
           </button>
         </div>
 
-        {filteredCoupons.length === 0 ? (
+        {statusTab === "locked" ? (
+          filteredLockedCoupons.length === 0 ? (
+            <div className="cart-empty-state">
+              <p>Nenhum cupom bloqueado nesse filtro.</p>
+              <span>
+                Você já desbloqueou todos os cupons disponíveis para esse
+                critério.
+              </span>
+            </div>
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+                maxHeight: "55vh",
+                overflowY: "auto",
+                paddingRight: "2px",
+              }}
+            >
+              {filteredLockedCoupons.map((item) => {
+                const isShipping = item.type === "shipping";
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      border: "1px solid #e2e8f0",
+                      background: "#f8fafc",
+                      borderRadius: "14px",
+                      padding: "12px 14px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: "12px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "4px",
+                        flex: 1,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: "0.7rem",
+                            fontWeight: 800,
+                            textTransform: "uppercase",
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            background: isShipping ? "#e0f2fe" : "#fde68a",
+                            color: isShipping ? "#075985" : "#92400e",
+                          }}
+                        >
+                          {isShipping ? "Frete" : "Desconto"}
+                        </span>
+
+                        <span
+                          style={{
+                            fontSize: "0.7rem",
+                            fontWeight: 700,
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            background: "#e2e8f0",
+                            color: "#334155",
+                          }}
+                        >
+                          {item.category === "friends"
+                            ? "Amizades"
+                            : item.category === "level"
+                              ? "Nível / EXP"
+                              : "Instagram"}
+                        </span>
+                      </div>
+
+                      <strong style={{ fontSize: "0.95rem", color: "#0f172a" }}>
+                        {item.title}
+                      </strong>
+
+                      <span style={{ fontSize: "0.8rem", color: "#475569" }}>
+                        {item.howToUnlock}
+                      </span>
+
+                      <div
+                        style={{
+                          marginTop: "4px",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          fontSize: "0.72rem",
+                          fontWeight: 700,
+                          color: "#334155",
+                        }}
+                      >
+                        <span>{item.remainingLabel}</span>
+                        <span>{item.progressLabel}</span>
+                      </div>
+
+                      <div
+                        role="progressbar"
+                        aria-valuenow={item.progressPercent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        style={{
+                          width: "100%",
+                          height: "7px",
+                          borderRadius: "999px",
+                          backgroundColor: "#e2e8f0",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${item.progressPercent}%`,
+                            height: "100%",
+                            borderRadius: "999px",
+                            backgroundColor: "#2563eb",
+                            transition: "width 0.3s ease",
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                      <div
+                        style={{
+                          fontSize: "1rem",
+                          fontWeight: 800,
+                          color: "#475569",
+                        }}
+                      >
+                        {formatCurrency(item.amount)}
+                      </div>
+                      <span
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 700,
+                          color: "#64748b",
+                        }}
+                      >
+                        🔒 Bloqueado
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : filteredCoupons.length === 0 ? (
           <div className="cart-empty-state">
             <p>
               {statusTab === "available"
@@ -278,7 +726,13 @@ export function CouponsModal({
                     gap: "12px",
                   }}
                 >
-                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "4px",
+                    }}
+                  >
                     <div
                       style={{
                         display: "flex",
@@ -340,7 +794,9 @@ export function CouponsModal({
                     {!isAvailable && coupon.usedAt && (
                       <span style={{ fontSize: "0.75rem", color: "#64748b" }}>
                         Usado em {formatDateBr(coupon.usedAt)}
-                        {coupon.usedOrderId ? ` • Pedido ${coupon.usedOrderId}` : ""}
+                        {coupon.usedOrderId
+                          ? ` • Pedido ${coupon.usedOrderId}`
+                          : ""}
                       </span>
                     )}
                   </div>

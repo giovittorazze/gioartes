@@ -38,6 +38,8 @@ interface AwardXpRpcRow {
 }
 
 const COMMENT_XP_AMOUNT = 10;
+const LIKE_COMMENT_XP_AMOUNT = 3;
+const REPLY_COMMENT_XP_AMOUNT = 1;
 
 export async function grantXpForAction(
   userId: string,
@@ -62,8 +64,8 @@ export async function grantXpForAction(
     unlike_post: -Math.abs(likeXp),
     comment_post: commentXp,
     uncomment_post: -Math.abs(commentXp),
-    reply_comment: XP_REWARDS.reply_comment,
-    like_comment: XP_REWARDS.like_comment,
+    reply_comment: REPLY_COMMENT_XP_AMOUNT,
+    like_comment: LIKE_COMMENT_XP_AMOUNT,
     purchase_approved: Math.abs(customAmount),
     purchase_refunded: -Math.abs(customAmount),
   };
