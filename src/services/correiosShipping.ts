@@ -4,14 +4,6 @@ import type {
   ShippingQuoteOption,
 } from "../types/shop";
 
-export interface ShippingQuoteOption {
-  id: string;
-  serviceName: string;
-  price: number;
-  deliveryDays: number;
-  isEstimated?: boolean;
-}
-
 export const DEFAULT_SHIPPING_SPEC: ArtShippingSpec = {
   weightKg: 1.0,
   widthCm: 35,
