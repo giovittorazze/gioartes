@@ -2,6 +2,7 @@ export type ArtCategory = "desenhos" | "mandalas" | "mobiles";
 export type CategoryFilter = "todas" | ArtCategory;
 export type ArtStatus = "disponivel" | "vendida";
 export type ShippingOption = "uberaba" | "correios";
+export type ShippingPackageFormat = "box" | "roll" | "packet";
 export type PaymentMethod = "pix" | "credit_card";
 export type OrderDeliveryStatus = "pendente" | "entregue";
 export type CouponType = "discount" | "shipping";
@@ -12,9 +13,31 @@ export interface ArtShippingSpec {
   widthCm: number;
   heightCm: number;
   lengthCm: number;
-  format?: "box" | "roll" | "packet";
+  format?: ShippingPackageFormat;
   declaredValue?: boolean;
   isFragile?: boolean;
+}
+
+export interface ShippingQuoteOption {
+  id: string;
+  code?: string;
+  name: string;
+  label?: string;
+  price: number;
+  value?: number;
+  deliveryDays?: number | string;
+  days?: number | string;
+  error?: string;
+}
+
+export interface InstallmentOption {
+  installments: number;
+  installmentAmount?: number;
+  installmentValue?: number;
+  totalAmount?: number;
+  totalValue?: number;
+  recommendedMessage?: string;
+  label?: string;
 }
 
 export interface ArtItem {
