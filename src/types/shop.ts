@@ -26,8 +26,9 @@ export interface ShippingQuoteOption {
   label?: string;
   price: number;
   value?: number;
-  deliveryDays?: number | string;
-  days?: number | string;
+  deliveryDays: number;
+  days?: number;
+  isEstimated?: boolean;
   error?: string;
 }
 
