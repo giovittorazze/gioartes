@@ -2,6 +2,7 @@ import type {
   ArtComment,
   ArtEngagementState,
   ArtItem,
+  ArtShippingSpec,
   ArtStatus,
   CartItem,
   OrderDeliveryStatus,
@@ -13,11 +14,12 @@ import type {
   UserProfileUpdateInput,
   UserRegistrationInput,
 } from "../types/shop";
+import { resolveArtShippingSpec } from "./correiosShipping";
 import { buildPixPayload } from "./pix";
 import { supabase } from "./supabaseClient";
 
 export const ARTIST_PIX_KEY = "09938218636";
-export const UBERABA_SHIPPING_FEE = 25;
+export const UBERABA_SHIPPING_FEE = 0;
 
 export const ADMIN_LOGIN = "admin";
 export const ADMIN_PASSWORD = "G10v4nn1";
@@ -366,12 +368,20 @@ interface DbUserRow {
   created_at: string;
 }
 
+interface DbArtRow {
+  id: number;
+  status: ArtStatus;
+  shipping_spec?: Partial<ArtShippingSpec> | null;
+}
+
 interface DbOrderRow {
   id: string;
   user_id: string;
   items: CartItem[];
   subtotal_value: number | string;
   shipping_option: ShippingOption;
+  shipping_service_name?: string | null;
+  shipping_cep?: string | null;
   shipping_value: number | string;
   total_value: number | string;
   payment_method?: PaymentMethod | null;
@@ -407,6 +417,13 @@ export interface OrderPaymentDetails {
   installments?: number;
   installmentValue?: number;
   mpPaymentId?: string;
+}
+
+export interface CreateOrderShippingDetails {
+  shippingOption: ShippingOption;
+  shippingValue: number;
+  shippingServiceName?: string;
+  shippingCep?: string;
 }
 
 function normalizeDeliveryStatus(
@@ -488,6 +505,8 @@ function mapOrderRow(row: DbOrderRow): OrderRecord {
     items: Array.isArray(row.items) ? row.items : [],
     subtotalValue: Number(row.subtotal_value ?? 0),
     shippingOption: row.shipping_option,
+    shippingServiceName: row.shipping_service_name ?? undefined,
+    shippingCep: row.shipping_cep ?? undefined,
     shippingValue: Number(row.shipping_value ?? 0),
     totalValue: Number(row.total_value ?? 0),
     paymentMethod: row.payment_method ?? "pix",
@@ -518,25 +537,43 @@ function mapCommentRow(row: DbArtCommentRow): ArtComment {
 
 export const db = {
   async getArts(fallbackArts: ArtItem[]): Promise<ArtItem[]> {
-    const { data, error } = await supabase.from("arts").select("id, status");
-    if (error || !data) return fallbackArts;
+    const { data, error } = await supabase
+      .from("arts")
+      .select("id, status, shipping_spec");
+
+    const baseWithSpecs = fallbackArts.map((art) => ({
+      ...art,
+      shippingSpec: resolveArtShippingSpec(art.shippingSpec),
+    }));
+
+    if (error || !data) return baseWithSpecs;
 
     if (data.length === 0) {
       await supabase.from("arts").upsert(
-        fallbackArts.map((a) => ({ id: a.id, status: a.status })),
+        baseWithSpecs.map((a) => ({
+          id: a.id,
+          status: a.status,
+          shipping_spec: a.shippingSpec,
+        })),
         { onConflict: "id" }
       );
-      return fallbackArts;
+      return baseWithSpecs;
     }
 
-    const statusById = new Map<number, ArtStatus>(
-      data.map((row: { id: number; status: ArtStatus }) => [row.id, row.status])
+    const rowById = new Map<number, DbArtRow>(
+      (data as DbArtRow[]).map((row) => [Number(row.id), row])
     );
 
-    return fallbackArts.map((baseArt) => ({
-      ...baseArt,
-      status: statusById.get(baseArt.id) ?? baseArt.status,
-    }));
+    return baseWithSpecs.map((baseArt) => {
+      const dbRow = rowById.get(baseArt.id);
+      return {
+        ...baseArt,
+        status: dbRow?.status ?? baseArt.status,
+        shippingSpec: resolveArtShippingSpec(
+          dbRow?.shipping_spec ?? baseArt.shippingSpec
+        ),
+      };
+    });
   },
 
   async saveArts(arts: ArtItem[]): Promise<void> {
@@ -544,10 +581,44 @@ export const db = {
       arts.map((art) => ({
         id: art.id,
         status: art.status,
+        shipping_spec: resolveArtShippingSpec(art.shippingSpec),
         updated_at: new Date().toISOString(),
       })),
       { onConflict: "id" }
     );
+  },
+
+  async updateArtShippingSpec(
+    artId: number,
+    spec: ArtShippingSpec
+  ): Promise<{ ok: boolean; spec?: ArtShippingSpec; message?: string }> {
+    if (!this.isAdminLoggedIn()) {
+      return {
+        ok: false,
+        message: "Apenas o administrador pode editar as medidas de envio.",
+      };
+    }
+
+    const normalizedSpec = resolveArtShippingSpec(spec);
+
+    const { error } = await supabase.from("arts").upsert(
+      {
+        id: artId,
+        shipping_spec: normalizedSpec,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+
+    if (error) {
+      console.error("Erro ao salvar shipping_spec da obra:", error);
+      return {
+        ok: false,
+        message: "Não foi possível salvar os dados dos Correios na tabela arts.",
+      };
+    }
+
+    return { ok: true, spec: normalizedSpec };
   },
 
   isAdminLoggedIn(): boolean {
@@ -848,6 +919,25 @@ export const db = {
       return { ok: false, message: "Não foi possível atualizar os dados." };
     }
 
+    const { error: profileError } = await supabase
+      .from("profiles")
+      .update({
+        full_name: normalized.fullName,
+        avatar_url: normalized.avatarUrl,
+      })
+      .eq("id", userId);
+
+    if (profileError) {
+      await supabase.from("profiles").upsert(
+        {
+          id: userId,
+          full_name: normalized.fullName,
+          avatar_url: normalized.avatarUrl,
+        },
+        { onConflict: "id" }
+      );
+    }
+
     const updatedRow = data as DbUserRow;
     saveAddressExtras(userId, {
       cep: normalized.cep,
@@ -905,16 +995,27 @@ export const db = {
   async createOrder(
     userId: string,
     items: CartItem[],
-    shippingOption: ShippingOption,
+    shippingDetails: ShippingOption | CreateOrderShippingDetails,
     paymentMethod: PaymentMethod = "pix"
   ): Promise<OrderRecord | null> {
     const subtotalValue = items.reduce(
       (sum, item) => sum + item.priceValue * item.quantity,
       0
     );
-    const shippingValue =
-      shippingOption === "uberaba" ? UBERABA_SHIPPING_FEE : 0;
-    const totalValue = subtotalValue + shippingValue;
+
+    const normalizedShipping: CreateOrderShippingDetails =
+      typeof shippingDetails === "string"
+        ? {
+            shippingOption: shippingDetails,
+            shippingValue: UBERABA_SHIPPING_FEE,
+            shippingServiceName: "Frete Grátis Uberaba",
+          }
+        : shippingDetails;
+
+    const shippingValue = Number(
+      Math.max(0, normalizedShipping.shippingValue ?? 0).toFixed(2)
+    );
+    const totalValue = Number((subtotalValue + shippingValue).toFixed(2));
     const orderId = `ORD${Date.now().toString().slice(-8)}`;
 
     const pixPayload = buildPixPayload({
@@ -930,7 +1031,13 @@ export const db = {
       user_id: userId,
       items,
       subtotal_value: subtotalValue,
-      shipping_option: shippingOption,
+      shipping_option: normalizedShipping.shippingOption,
+      shipping_service_name:
+        normalizedShipping.shippingServiceName ||
+        (normalizedShipping.shippingOption === "uberaba"
+          ? "Frete Grátis Uberaba"
+          : "Correios"),
+      shipping_cep: normalizedShipping.shippingCep || null,
       shipping_value: shippingValue,
       total_value: totalValue,
       payment_method: paymentMethod,

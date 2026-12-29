@@ -3,16 +3,25 @@ import "./App.css";
 import { AccountModal } from "./components/AccountModal";
 import { AdminNotifyModal } from "./components/AdminNotifyModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
+import { AdminShippingSpecsModal } from "./components/AdminShippingSpecsModal";
 import { AtelierFeed } from "./components/AtelierFeed";
 import { AvatarWithFrame } from "./components/AvatarWithFrame";
 import { CardInstallmentNotice } from "./components/CardInstallmentNotice";
-import { CartDrawerModal } from "./components/CartDrawerModal";
+import {
+  CartDrawerModal,
+  type CheckoutShippingSelection,
+} from "./components/CartDrawerModal";
 import { LevelToast } from "./components/LevelToast";
 import { OrdersModal } from "./components/OrdersModal";
 import { PostCommentsSection } from "./components/PostCommentsSection";
 import { ReviewsSection } from "./components/ReviewsSection";
+import { RightXpToast } from "./components/RightXpToast";
 import { UpdatePopupModal } from "./components/UpdatePopupModal";
-import { VisitedUserProfilePage } from "./pages/VisitedUserProfilePage";
+import {
+  notifyProfileUpdated,
+  VisitedUserProfilePage,
+} from "./pages/VisitedUserProfilePage";
+import { resolveArtShippingSpec } from "./services/correiosShipping";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
 import {
   grantXpForAction,
@@ -35,16 +44,17 @@ import {
   type OrderReview,
 } from "./services/reviews";
 import { supabase } from "./services/supabase";
+import type { XpToastPayload } from "./services/xpReward";
 import type { AtelierPost } from "./types/atelier";
 import type {
   ArtComment,
   ArtEngagementState,
   ArtItem,
+  ArtShippingSpec,
   CategoryFilter,
   CartItem,
   OrderRecord,
   PaymentMethod,
-  ShippingOption,
   UserAccount,
   UserProfileUpdateInput,
   UserRegistrationInput,
@@ -125,6 +135,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 780,
     status: "disponivel",
     cover: assetUrl("/artes/gokussj3.JPEG"),
+    shippingSpec: {
+      weightKg: 1.4,
+      widthCm: 36,
+      heightCm: 5,
+      lengthCm: 48,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/gokussj3.JPEG") },
       { type: "image", src: assetUrl("/artes/gokussj3_2.JPEG") },
@@ -147,6 +166,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 900,
     status: "disponivel",
     cover: assetUrl("/artes/nsaparecida.JPEG"),
+    shippingSpec: {
+      weightKg: 2.6,
+      widthCm: 84,
+      heightCm: 5,
+      lengthCm: 84,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/nsaparecida.JPEG") },
       {
@@ -167,6 +195,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/iemanja.JPEG"),
+    shippingSpec: {
+      weightKg: 1.7,
+      widthCm: 64,
+      heightCm: 5,
+      lengthCm: 64,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/iemanja.JPEG") },
       {
@@ -187,6 +224,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 600,
     status: "vendida",
     cover: assetUrl("/artes/mamaeoxum.JPEG"),
+    shippingSpec: {
+      weightKg: 1.7,
+      widthCm: 64,
+      heightCm: 5,
+      lengthCm: 64,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/mamaeoxum.JPEG") },
       {
@@ -207,6 +253,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/mariamadalena.JPEG"),
+    shippingSpec: {
+      weightKg: 1.7,
+      widthCm: 64,
+      heightCm: 5,
+      lengthCm: 64,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/mariamadalena.JPEG") },
       {
@@ -227,6 +282,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 580,
     status: "disponivel",
     cover: assetUrl("/artes/exutrancaruas.JPEG"),
+    shippingSpec: {
+      weightKg: 1.5,
+      widthCm: 59,
+      heightCm: 5,
+      lengthCm: 59,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/exutrancaruas.JPEG") },
       {
@@ -247,6 +311,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 480,
     status: "disponivel",
     cover: assetUrl("/artes/mobileorixas_frente.JPEG"),
+    shippingSpec: {
+      weightKg: 0.9,
+      widthCm: 24,
+      heightCm: 14,
+      lengthCm: 32,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/mobileorixas_frente.JPEG") },
       {
@@ -273,6 +346,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 800,
     status: "vendida",
     cover: assetUrl("/artes/mobilefraternidadebranca_frente.JPEG"),
+    shippingSpec: {
+      weightKg: 1.1,
+      widthCm: 26,
+      heightCm: 16,
+      lengthCm: 36,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       {
         type: "image",
@@ -309,6 +391,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 520,
     status: "disponivel",
     cover: assetUrl("/artes/cavalo.JPEG"),
+    shippingSpec: {
+      weightKg: 0.95,
+      widthCm: 27,
+      heightCm: 5,
+      lengthCm: 36,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/cavalo.JPEG") },
       { type: "image", src: assetUrl("/artes/cavalo_emoldurado.JPEG") },
@@ -330,6 +421,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 420,
     status: "disponivel",
     cover: assetUrl("/artes/canarinho.JPEG"),
+    shippingSpec: {
+      weightKg: 1.35,
+      widthCm: 36,
+      heightCm: 5,
+      lengthCm: 48,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/canarinho.JPEG") },
       { type: "image", src: assetUrl("/artes/canarinho_emoldurado.JPEG") },
@@ -351,6 +451,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/aguia.JPEG"),
+    shippingSpec: {
+      weightKg: 1.35,
+      widthCm: 36,
+      heightCm: 5,
+      lengthCm: 48,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/aguia.JPEG") },
       { type: "image", src: assetUrl("/artes/aguia_emoldurada.JPEG") },
@@ -372,6 +481,15 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 900,
     status: "vendida",
     cover: assetUrl("/artes/ganesha.JPEG"),
+    shippingSpec: {
+      weightKg: 1.4,
+      widthCm: 36,
+      heightCm: 5,
+      lengthCm: 48,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [
       { type: "image", src: assetUrl("/artes/ganesha.JPEG") },
       {
@@ -392,14 +510,28 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     priceValue: 600,
     status: "vendida",
     cover: assetUrl("/artes/arcanjo_miguel.JPEG"),
+    shippingSpec: {
+      weightKg: 1.7,
+      widthCm: 64,
+      heightCm: 5,
+      lengthCm: 64,
+      format: "box",
+      declaredValue: true,
+      isFragile: true,
+    },
     media: [{ type: "image", src: assetUrl("/artes/arcanjo_miguel.JPEG") }],
   },
 ];
 
-const initialAtelierPosts: AtelierPost[] = [
+type AtelierPostWithAuthor = AtelierPost & {
+  userId?: string;
+};
+
+const initialAtelierPosts: AtelierPostWithAuthor[] = [
   {
     id: "1",
     title: "Novo desenho em andamento do nosso amado Chico Xavier",
+    userId: "usr_1798133597018_e8yxz",
     description:
       "Comecei esta nova obra, do nosso amado Chico Xavier, e estou muito animado com o processo. Cada traço é feito com muito carinho e dedicação, buscando capturar a essência do espírito de Chico Xavier. Em breve mais detalhes e imagens do progresso desta obra incrível. Fiquem ligados para acompanhar cada etapa deste trabalho especial.",
     publishedAt: "24/12/2026",
@@ -468,6 +600,7 @@ function BellIconSvg() {
 
 export function App() {
   const [adminNotifyModalOpen, setAdminNotifyModalOpen] = useState(false);
+  const [adminShippingModalOpen, setAdminShippingModalOpen] = useState(false);
 
   const isMobileViewport = useIsMobileViewport();
   const [activePage, setActivePage] = useState<"gallery" | "atelier">("gallery");
@@ -508,6 +641,7 @@ export function App() {
     string | null
   >(null);
   const [xpToast, setXpToast] = useState<AwardXpFeedback | null>(null);
+  const [rightXpToast, setRightXpToast] = useState<XpToastPayload | null>(null);
 
   const [storeReviews, setStoreReviews] = useState<OrderReview[]>([]);
   const [reviewsModalArt, setReviewsModalArt] = useState<ArtItem | null>(null);
@@ -558,9 +692,36 @@ export function App() {
 
   const handleXpFeedback = (feedback: AwardXpFeedback) => {
     if (!feedback.awarded) return;
-    setUserXp(feedback.newXp);
-    setUserLevel(feedback.newLevel);
-    setXpToast(feedback);
+    const normalizedXpAdded = Number(feedback.xpAdded ?? 0);
+    const normalizedNewXp = Math.max(0, Number(feedback.newXp ?? 0));
+    const normalizedNewLevel = Math.max(0, Number(feedback.newLevel ?? 0));
+
+    setUserXp(normalizedNewXp);
+    setUserLevel(normalizedNewLevel);
+
+    if (normalizedXpAdded > 0) {
+      setXpToast({
+        ...feedback,
+        xpAdded: normalizedXpAdded,
+        newXp: normalizedNewXp,
+        newLevel: normalizedNewLevel,
+      });
+    }
+
+    setRightXpToast({
+      id: `xp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      xpGained: normalizedXpAdded,
+      newXp: normalizedNewXp,
+      newLevel: normalizedNewLevel,
+      reason:
+        feedback.titleToastText ||
+        (normalizedXpAdded < 0 ? "Perdeu EXP" : "Ganhou EXP"),
+    });
+  };
+
+  const handleAtelierProfileXpUpdated = (nextXp: number, nextLevel: number) => {
+    setUserXp(Math.max(0, Number(nextXp ?? 0)));
+    setUserLevel(Math.max(0, Number(nextLevel ?? 0)));
   };
 
   useEffect(() => {
@@ -605,6 +766,7 @@ export function App() {
         loadedArts as ArtItemWithMobileMedia[]
       ).map((art) => ({
         ...art,
+        shippingSpec: resolveArtShippingSpec(art.shippingSpec),
         media: art.media.map((m) => {
           if (m.type === "video") {
             return {
@@ -703,6 +865,22 @@ export function App() {
       supabase.removeChannel(channel);
     };
   }, [currentUser, isAdmin]);
+
+  const atelierPostsWithAuthor = useMemo<AtelierPostWithAuthor[]>(
+    () =>
+      initialAtelierPosts.map((post) => {
+        if (post.userId) return post;
+        const sameNameAsCurrentUser =
+          currentUser &&
+          post.author.trim().toLowerCase() ===
+          currentUser.fullName.trim().toLowerCase();
+        return {
+          ...post,
+          userId: sameNameAsCurrentUser ? currentUser.id : undefined,
+        };
+      }),
+    [currentUser]
+  );
 
   const reviewsByArtId = useMemo(() => {
     const map: Record<string, OrderReview[]> = {};
@@ -834,6 +1012,26 @@ export function App() {
     };
   }, [hamburgerOpen]);
 
+  const handleSaveArtShippingSpec = async (
+    artId: number,
+    spec: ArtShippingSpec
+  ) => {
+    const res = await db.updateArtShippingSpec(artId, spec);
+    if (res.ok && res.spec) {
+      setArts((prev) =>
+        prev.map((item) =>
+          item.id === artId ? { ...item, shippingSpec: res.spec } : item
+        )
+      );
+      setCartItems((prev) =>
+        prev.map((cItem) =>
+          cItem.artId === artId ? { ...cItem, shippingSpec: res.spec } : cItem
+        )
+      );
+    }
+    return { ok: res.ok, message: res.message };
+  };
+
   const handleDismissNotifications = async () => {
     setUpdatePopupOpen(false);
     setUnreadNotifications([]);
@@ -901,7 +1099,7 @@ export function App() {
     setUpdatePopupOpen(true);
   };
 
-  const handleAddToCart = async (art: ArtItem) => {
+  const handleAddToCart = async (art: ArtItemWithMobileMedia) => {
     if (!currentUser) {
       setAccountModalMode("login");
       setAccountModalOpen(true);
@@ -910,9 +1108,12 @@ export function App() {
 
     if (art.status !== "disponivel") return;
 
+    const spec = resolveArtShippingSpec(art.shippingSpec);
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
-      ? cartItems
+      ? cartItems.map((item) =>
+        item.artId === art.id ? { ...item, shippingSpec: spec } : item
+      )
       : [
         ...cartItems,
         {
@@ -923,6 +1124,7 @@ export function App() {
           cover: art.cover,
           measures: art.measures,
           quantity: 1,
+          shippingSpec: spec,
         },
       ];
 
@@ -938,14 +1140,14 @@ export function App() {
   };
 
   const handleCheckout = async (
-    shippingOption: ShippingOption,
+    shippingDetails: CheckoutShippingSelection,
     paymentMethod: PaymentMethod = "pix"
   ) => {
     if (!currentUser || cartItems.length === 0) return null;
     const order = await db.createOrder(
       currentUser.id,
       cartItems,
-      shippingOption,
+      shippingDetails,
       paymentMethod
     );
     if (order) {
@@ -1032,14 +1234,12 @@ export function App() {
     const nextState = await db.toggleArtLike(artId, currentUser);
     applyEngagementState(nextState);
 
-    if (!wasLiked) {
-      const xpRes = await grantXpForAction(
-        currentUser.id,
-        "like_post",
-        String(artId)
-      );
-      handleXpFeedback(xpRes);
-    }
+    const xpRes = await grantXpForAction(
+      currentUser.id,
+      wasLiked ? "unlike_post" : "like_post",
+      String(artId)
+    );
+    handleXpFeedback(xpRes);
   };
 
   const handleOpenComments = (art: ArtItem) => {
@@ -1119,6 +1319,11 @@ export function App() {
     const res = await db.updateProfile(currentUser.id, data);
     if (res.ok && res.user) {
       setCurrentUser(res.user);
+      notifyProfileUpdated({
+        userId: res.user.id,
+        fullName: res.user.fullName,
+        avatarUrl: res.user.avatarUrl,
+      });
     }
     return { ok: res.ok, message: res.message };
   };
@@ -1135,9 +1340,11 @@ export function App() {
     setUserMenuOpen(false);
     setAdminOrdersModalOpen(false);
     setAdminNotifyModalOpen(false);
+    setAdminShippingModalOpen(false);
     setCommentsArt(null);
     setUserXp(0);
     setUserLevel(0);
+    setRightXpToast(null);
     setVisitedProfileUserId(null);
     const engagement = await db.getArtsEngagement(null);
     applyEngagementState(engagement);
@@ -1185,6 +1392,7 @@ export function App() {
       id: currentUser.id,
       name: currentUser.fullName,
       avatarUrl: currentUser.avatarUrl,
+      xp: userXp,
     }
     : null;
 
@@ -1259,6 +1467,13 @@ export function App() {
         <div className="header-right-controls">
           {isAdmin ? (
             <>
+              <button
+                type="button"
+                className="header-auth-btn"
+                onClick={() => setAdminShippingModalOpen(true)}
+              >
+                Medidas Correios
+              </button>
               <button
                 type="button"
                 className="header-auth-btn"
@@ -1452,6 +1667,9 @@ export function App() {
                 </span>
               </div>
 
+              <CardInstallmentNotice />
+
+
               <div
                 className="category-bar"
                 role="tablist"
@@ -1474,7 +1692,6 @@ export function App() {
                 })}
               </div>
 
-              <CardInstallmentNotice />
 
               <div className="arts-grid-3x3">
                 {visibleArts.map((art) => {
@@ -1570,7 +1787,7 @@ export function App() {
                               currentUser
                                 ? isLiked
                                   ? "Remover curtida"
-                                  : "Curtir obra (+50 EXP)"
+                                  : "Curtir obra"
                                 : "Faça login para curtir"
                             }
                           >
@@ -1604,13 +1821,15 @@ export function App() {
           ) : (
             <div className="atelier-feed-wrapper">
               <AtelierFeed
-                posts={initialAtelierPosts}
+                posts={atelierPostsWithAuthor}
                 currentUser={atelierUser}
                 onRequireAuth={() => {
                   setAccountModalMode("login");
                   setAccountModalOpen(true);
                 }}
                 onOpenUserProfile={(uid) => setVisitedProfileUserId(uid)}
+                onProfileXpUpdated={handleAtelierProfileXpUpdated}
+                onShowXpToast={setRightXpToast}
               />
             </div>
           )}
@@ -1667,8 +1886,7 @@ export function App() {
               <div className="artist-shipping-text">
                 <span className="artist-shipping-label">Entrega local</span>
                 <strong>
-                  Frete para qualquer lugar de <u>Uberaba</u> <br />
-                  R$ 25,00
+                  Frete <u>Grátis</u> para qualquer lugar de <u>Uberaba</u> !
                 </strong>
               </div>
             </div>
@@ -1796,8 +2014,7 @@ export function App() {
                 <div className="artist-shipping-text">
                   <span className="artist-shipping-label">Entrega local</span>
                   <strong>
-                    Frete para qualquer lugar de <u>Uberaba</u> <br />
-                    R$ 25,00
+                    Frete <u>Grátis</u> para qualquer lugar de <u>Uberaba</u> !
                   </strong>
                 </div>
               </div>
@@ -1860,6 +2077,14 @@ export function App() {
         paidEntries={paidEntriesForAdmin}
         onClose={() => setAdminOrdersModalOpen(false)}
         onOrderUpdated={handleAdminOrderUpdated}
+      />
+
+      <AdminShippingSpecsModal
+        isOpen={adminShippingModalOpen}
+        isAdmin={isAdmin}
+        arts={arts as ArtItem[]}
+        onClose={() => setAdminShippingModalOpen(false)}
+        onSaveArtSpec={handleSaveArtShippingSpec}
       />
 
       <AdminNotifyModal
@@ -2066,6 +2291,10 @@ export function App() {
         </div>
       )}
 
+      <RightXpToast
+        toast={rightXpToast}
+        onDismiss={() => setRightXpToast(null)}
+      />
       <LevelToast feedback={xpToast} onClose={() => setXpToast(null)} />
     </div>
   );

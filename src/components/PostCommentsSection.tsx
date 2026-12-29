@@ -241,6 +241,7 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
         return;
       }
 
+      const createdId = String(inserted?.id || commentId);
       const nextList = [...comments, inserted ?? payload];
       setNewComment("");
       setComments(nextList);
@@ -249,7 +250,7 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
       const xpRes = await grantXpForAction(
         String(currentUserId),
         "comment_post",
-        String(inserted?.id || commentId)
+        createdId
       );
       if (xpRes && onXpFeedback) {
         onXpFeedback(xpRes);
@@ -273,6 +274,18 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
         const nextList = comments.filter((item) => item.id !== commentId);
         setComments(nextList);
         syncCount(nextList);
+
+        if (currentUserId) {
+          const xpRes = await grantXpForAction(
+            String(currentUserId),
+            "uncomment_post",
+            String(commentId)
+          );
+          if (xpRes && onXpFeedback) {
+            onXpFeedback(xpRes);
+          }
+          await loadCommentsAndProfiles();
+        }
       }
     } finally {
       setDeletingId(null);

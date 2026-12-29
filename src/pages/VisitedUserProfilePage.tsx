@@ -10,9 +10,68 @@ import {
 import { AvatarWithFrame } from "../components/AvatarWithFrame";
 import { BadgeIcon } from "../components/BadgeIcon";
 
+export const PROFILE_UPDATED_EVENT = "gioartes:profile-updated";
+
+export function notifyProfileUpdated(detail?: {
+  userId?: string;
+  fullName?: string | null;
+  avatarUrl?: string | null;
+  xp?: number;
+}) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(PROFILE_UPDATED_EVENT, { detail: detail ?? {} })
+  );
+}
+
+const PROFILE_ADMIN_USER_IDS = new Set<string>([
+  // Cole aqui o UUID do(s) administrador(es) em `profiles.id` / Auth, ex.:
+  // "11111111-1111-1111-1111-111111111111",
+  "usr_1798133597018_e8yxz",
+]);
+
+const PROFILE_ADMIN_EMAILS = new Set<string>([
+  // Cole aqui o(s) e-mail(s) de administrador em minúsculas, ex.:
+  // "admin@dominio.com",
+  "gvittorazze@icloud.com"
+]);
+
+function isProfileAdminAccount(input?: {
+  userId?: string | null;
+  email?: string | null;
+  role?: string | null;
+  isAdmin?: boolean | null;
+}): boolean {
+  if (!input) return false;
+  if (input.isAdmin) return true;
+  if (String(input.role || "").trim().toLowerCase() === "admin") return true;
+
+  const uid = String(input.userId || "").trim();
+  if (uid && PROFILE_ADMIN_USER_IDS.has(uid)) return true;
+
+  const email = String(input.email || "").trim().toLowerCase();
+  if (email && PROFILE_ADMIN_EMAILS.has(email)) return true;
+
+  return false;
+}
+
+function AdminProfileBadge() {
+  return (
+    <span className="admin-badge-pill" title="Administrador do Atelier">
+      <span className="admin-badge-crown" aria-hidden="true">
+        ♛
+      </span>
+      <span>Administrador</span>
+    </span>
+  );
+}
+
 interface ProfileData {
   id: string;
   full_name: string;
+  email?: string | null;
+  role?: string | null;
+  is_admin?: boolean | null;
   avatar_url: string | null;
   xp: number;
   level: number;
@@ -54,6 +113,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
 }) => {
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     return window.localStorage.getItem(getSelectedBadgeStorageKey(userId));
@@ -66,31 +126,202 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     );
   }, [userId]);
 
+  // Atualiza imediatamente se o `fallbackName` ou `fallbackAvatar` mudar via props
+  useEffect(() => {
+    if (!fallbackName && !fallbackAvatar) return;
+    setProfile((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        full_name: fallbackName?.trim() || prev.full_name,
+        avatar_url: fallbackAvatar ?? prev.avatar_url,
+      };
+    });
+  }, [fallbackName, fallbackAvatar]);
+
+  // Escuta evento customizado, storage, foco da janela e Realtime do Supabase
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleProfileUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        userId?: string;
+        fullName?: string | null;
+        avatarUrl?: string | null;
+        xp?: number;
+      }>;
+      const eventUserId = customEvent.detail?.userId;
+      if (!eventUserId || String(eventUserId) === String(userId)) {
+        setProfile((prev) => {
+          if (!prev) return prev;
+          const nextName =
+            customEvent.detail?.fullName !== undefined
+              ? String(customEvent.detail.fullName || "").trim() || prev.full_name
+              : prev.full_name;
+          const nextAvatar =
+            customEvent.detail?.avatarUrl !== undefined
+              ? customEvent.detail.avatarUrl || null
+              : prev.avatar_url;
+          const nextXp =
+            typeof customEvent.detail?.xp === "number"
+              ? Math.max(0, customEvent.detail.xp)
+              : prev.xp;
+          const progress = getXpProgress(nextXp);
+          return {
+            ...prev,
+            full_name: nextName,
+            avatar_url: nextAvatar,
+            xp: nextXp,
+            level: progress.level,
+          };
+        });
+        setReloadNonce((n) => n + 1);
+      }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (!event.key) {
+        setReloadNonce((n) => n + 1);
+        return;
+      }
+      if (event.key === getSelectedBadgeStorageKey(userId)) {
+        setSelectedBadgeId(event.newValue);
+      } else if (
+        event.key.includes("profile") ||
+        event.key.includes("user") ||
+        event.key.includes("gioartes")
+      ) {
+        setReloadNonce((n) => n + 1);
+      }
+    };
+
+    const handleFocusOrVisibility = () => {
+      if (document.visibilityState === "visible") {
+        setReloadNonce((n) => n + 1);
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      setReloadNonce((n) => n + 1);
+    }, 3000);
+
+    window.addEventListener(PROFILE_UPDATED_EVENT, handleProfileUpdated);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("focus", handleFocusOrVisibility);
+    document.addEventListener("visibilitychange", handleFocusOrVisibility);
+
+    const channel = supabase
+      .channel(`profile-sync-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "profiles",
+          filter: `id=eq.${userId}`,
+        },
+        (payload) => {
+          const nextRow = (payload.new || {}) as Record<string, unknown>;
+          setProfile((prev) => {
+            const xpNum = Number(
+              nextRow.xp ?? prev?.xp ?? (fallbackXp > 0 ? fallbackXp : 0)
+            );
+            const lvlNum = Number(
+              nextRow.level ?? getXpProgress(xpNum).level
+            );
+            return {
+              id: String(nextRow.id || userId),
+              full_name:
+                String(nextRow.full_name || "").trim() ||
+                prev?.full_name ||
+                fallbackName?.trim() ||
+                "Membro do Atelier",
+              email:
+                typeof nextRow.email === "string"
+                  ? nextRow.email
+                  : prev?.email ?? null,
+              role:
+                typeof nextRow.role === "string"
+                  ? nextRow.role
+                  : prev?.role ?? null,
+              is_admin:
+                typeof nextRow.is_admin === "boolean"
+                  ? nextRow.is_admin
+                  : prev?.is_admin ?? null,
+              avatar_url:
+                (typeof nextRow.avatar_url === "string" &&
+                  nextRow.avatar_url) ||
+                prev?.avatar_url ||
+                fallbackAvatar ||
+                null,
+              xp: xpNum,
+              level: lvlNum,
+            };
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener(PROFILE_UPDATED_EVENT, handleProfileUpdated);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("focus", handleFocusOrVisibility);
+      document.removeEventListener("visibilitychange", handleFocusOrVisibility);
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, fallbackName, fallbackAvatar, fallbackXp]);
+
   useEffect(() => {
     let active = true;
 
     async function loadProfile() {
-      setLoading(true);
+      setLoading((prev) => (profile ? prev : true));
       try {
         const { data } = await supabase
           .from("profiles")
-          .select("id, full_name, avatar_url, xp, level")
+          .select("*")
           .eq("id", userId)
           .maybeSingle();
 
         if (!active) return;
 
         if (data) {
-          const xpNum = Number(data.xp ?? fallbackXp ?? 0);
-          setProfile({
-            id: String(data.id),
-            full_name:
-              String(data.full_name || "").trim() ||
-              fallbackName ||
-              "Membro do Atelier",
-            avatar_url: data.avatar_url || fallbackAvatar || null,
-            xp: xpNum,
-            level: Number(data.level ?? getXpProgress(xpNum).level),
+          const row = data as Record<string, unknown>;
+          const xpNum = Number(
+            row.xp ?? (fallbackXp > 0 ? fallbackXp : 0)
+          );
+          const resolvedName =
+            String(row.full_name || "").trim() ||
+            fallbackName?.trim() ||
+            "Membro do Atelier";
+          const resolvedAvatar =
+            (typeof row.avatar_url === "string" && row.avatar_url) ||
+            fallbackAvatar ||
+            null;
+
+          setProfile((prev) => {
+            if (
+              prev &&
+              prev.id === String(row.id) &&
+              prev.full_name === resolvedName &&
+              prev.avatar_url === resolvedAvatar &&
+              prev.xp === xpNum &&
+              prev.level === Number(row.level ?? getXpProgress(xpNum).level)
+            ) {
+              return prev;
+            }
+            return {
+              id: String(row.id),
+              full_name: resolvedName,
+              email: typeof row.email === "string" ? row.email : null,
+              role: typeof row.role === "string" ? row.role : null,
+              is_admin:
+                typeof row.is_admin === "boolean" ? row.is_admin : null,
+              avatar_url: resolvedAvatar,
+              xp: xpNum,
+              level: Number(row.level ?? getXpProgress(xpNum).level),
+            };
           });
         } else {
           const xpNum = Number(fallbackXp ?? 0);
@@ -121,9 +352,9 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     return () => {
       active = false;
     };
-  }, [userId, fallbackName, fallbackAvatar, fallbackXp]);
+  }, [userId, fallbackName, fallbackAvatar, fallbackXp, reloadNonce]);
 
-  if (loading) {
+  if (loading && !profile) {
     return (
       <div
         style={{
@@ -155,9 +386,23 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     );
   }
 
-  const progress = getXpProgress(profile.xp);
+  const displayedName =
+    profile.full_name || fallbackName?.trim() || "Membro do Atelier";
+  const displayedAvatar = profile.avatar_url ?? fallbackAvatar ?? null;
+  const displayedXp =
+    typeof fallbackXp === "number" && fallbackXp > 0
+      ? fallbackXp
+      : profile.xp;
+
+  const progress = getXpProgress(displayedXp);
   const frame = getFrameByLevel(progress.level);
   const unlockedBadges = getUnlockedBadges(progress.level);
+  const isAdmin = isProfileAdminAccount({
+    userId: profile.id,
+    email: profile.email,
+    role: profile.role,
+    isAdmin: profile.is_admin,
+  });
 
   const activeBadge =
     unlockedBadges.find((b) => b.id === selectedBadgeId) ??
@@ -171,7 +416,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
   };
 
   const isMaxLevel = Boolean(progress.isMaxLevel) || progress.level >= 15;
-  const totalXp = Math.max(0, Number(profile.xp ?? progress.currentXp ?? 0));
+  const totalXp = Math.max(0, Number(displayedXp ?? progress.currentXp ?? 0));
   const computedPercent = progress.progressPercent;
   const remainingXp = progress.xpRemaining;
 
@@ -184,8 +429,9 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         padding: "4px 0",
       }}
     >
-      {/* Cabeçalho com moldura + espaço para personalização / badge em destaque */}
+      {/* Cabeçalho com moldura + selo de Administrador + badge em destaque */}
       <div
+        className={isAdmin ? "admin-profile-ring" : undefined}
         style={{
           display: "flex",
           alignItems: "center",
@@ -194,8 +440,10 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           flexWrap: "wrap",
           padding: "18px 20px",
           borderRadius: "16px",
-          background: "linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)",
-          border: "1px solid #dbeafe",
+          background: isAdmin
+            ? "linear-gradient(135deg, #fffdf7 0%, #f5efe0 100%)"
+            : "linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)",
+          border: isAdmin ? "1px solid #d4af37" : "1px solid #dbeafe",
           boxShadow: "0 6px 18px rgba(15, 23, 42, 0.05)",
         }}
       >
@@ -209,25 +457,41 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
             flexWrap: "wrap",
           }}
         >
-          <AvatarWithFrame
-            src={profile.avatar_url}
-            name={profile.full_name}
-            level={progress.level}
-            size="lg"
-          />
+          <div
+            className={isAdmin ? "admin-profile-ring" : undefined}
+            style={{ borderRadius: "50%" }}
+          >
+            <AvatarWithFrame
+              src={displayedAvatar}
+              name={displayedName}
+              level={progress.level}
+              size="lg"
+            />
+          </div>
 
           <div style={{ flex: 1, minWidth: "180px" }}>
-            <h1
+            <div
               style={{
-                fontSize: "1.18rem",
-                fontWeight: 800,
-                color: "#0f172a",
-                letterSpacing: "-0.01em",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                flexWrap: "wrap",
                 marginBottom: "6px",
               }}
             >
-              {profile.full_name}
-            </h1>
+              <h1
+                style={{
+                  fontSize: "1.18rem",
+                  fontWeight: 800,
+                  color: "#0f172a",
+                  letterSpacing: "-0.01em",
+                  margin: 0,
+                }}
+              >
+                {displayedName}
+              </h1>
+              {isAdmin && <AdminProfileBadge />}
+            </div>
 
             <div
               style={{
@@ -268,7 +532,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
             padding: "12px 14px",
             borderRadius: "14px",
             backgroundColor: "#ffffff",
-            border: "1px solid #cbd5e1",
+            border: isAdmin ? "1px solid #d4af37" : "1px solid #cbd5e1",
             boxShadow: "0 4px 12px rgba(15, 23, 42, 0.04)",
             display: "flex",
             flexDirection: "column",
@@ -366,10 +630,10 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
             {isMaxLevel
               ? `${totalXp.toLocaleString("pt-BR")} EXP (Máximo obtido)`
               : `${totalXp.toLocaleString(
-                  "pt-BR"
-                )} / ${progress.nextLevelXp.toLocaleString(
-                  "pt-BR"
-                )} EXP (${computedPercent}%)`}
+                "pt-BR"
+              )} / ${progress.nextLevelXp.toLocaleString(
+                "pt-BR"
+              )} EXP (${computedPercent}%)`}
           </span>
 
           <span
@@ -432,9 +696,8 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           <span>
             {isMaxLevel
               ? "Máximo obtido"
-              : `Faltam ${remainingXp.toLocaleString("pt-BR")} EXP para o Nível ${
-                  progress.level + 1
-                }`}
+              : `Faltam ${remainingXp.toLocaleString("pt-BR")} EXP para o Nível ${progress.level + 1
+              }`}
           </span>
         </div>
       </div>
@@ -500,13 +763,13 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                   border: isSelected
                     ? "2px solid #2563eb"
                     : isUnlocked
-                    ? "1px solid #bfdbfe"
-                    : "1px solid #e2e8f0",
+                      ? "1px solid #bfdbfe"
+                      : "1px solid #e2e8f0",
                   backgroundColor: isSelected
                     ? "#eff6ff"
                     : isUnlocked
-                    ? "#f8fbff"
-                    : "#f8fafc",
+                      ? "#f8fbff"
+                      : "#f8fafc",
                   opacity: isUnlocked ? 1 : 0.68,
                   cursor: isUnlocked ? "pointer" : "default",
                   display: "flex",
@@ -556,8 +819,8 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                     {isSelected
                       ? "Ativa"
                       : isUnlocked
-                      ? "Desbloqueada"
-                      : `Nível ${badge.levelRequired}`}
+                        ? "Desbloqueada"
+                        : `Nível ${badge.levelRequired}`}
                   </span>
                 </div>
 

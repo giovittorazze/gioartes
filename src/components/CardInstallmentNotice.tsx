@@ -27,10 +27,9 @@ export function CardInstallmentNotice({
         </svg>
       </span>
       <div className="mp-installment-copy">
-        <strong>Parcele no Cartão de crédito via Mercado Pago</strong>
+        <strong>Parcelamento no Cartão de Crédito</strong>
         <span>
-          Parcele suas obras em quantas vezes quiser pelo
-          Mercado Pago no checkout.
+          Parcele suas obras em quantas vezes quiser pelo Mercado Pago.
         </span>
       </div>
     </div>

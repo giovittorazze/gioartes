@@ -2,13 +2,34 @@ export type CategoryFilter = "todas" | "desenhos" | "mandalas" | "mobiles";
 
 export type ArtStatus = "disponivel" | "vendida";
 
-export type ShippingOption = "uberaba" | "retirada";
+export type ShippingOption = "uberaba" | "correios";
 
 export type OrderDeliveryStatus = "pendente" | "entregue";
+
+export type ShippingPackageFormat = "box" | "roll" | "envelope";
+
+export interface ArtShippingSpec {
+  weightKg: number;
+  widthCm: number;
+  heightCm: number;
+  lengthCm: number;
+  format?: ShippingPackageFormat;
+  declaredValue?: boolean;
+  isFragile?: boolean;
+}
+
+export interface ShippingQuoteOption {
+  id: string;
+  serviceName: string;
+  price: number;
+  deliveryDays: number;
+  isEstimated?: boolean;
+}
 
 export interface ArtMedia {
   type: "image" | "video";
   src: string;
+  mobileSrc?: string;
 }
 
 export interface ArtItem {
@@ -22,6 +43,7 @@ export interface ArtItem {
   status: ArtStatus;
   cover: string;
   media: ArtMedia[];
+  shippingSpec?: ArtShippingSpec;
 }
 
 export interface UserAddress {
@@ -105,6 +127,7 @@ export interface CartItem {
   cover: string;
   measures: string;
   quantity: number;
+  shippingSpec?: ArtShippingSpec;
 }
 
 export type PaymentMethod = "pix" | "credit_card";
@@ -122,6 +145,8 @@ export interface OrderRecord {
   items: CartItem[];
   subtotalValue: number;
   shippingOption: ShippingOption;
+  shippingServiceName?: string;
+  shippingCep?: string;
   shippingValue: number;
   totalValue: number;
   paymentMethod?: PaymentMethod;

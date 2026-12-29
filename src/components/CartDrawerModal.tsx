@@ -1,14 +1,29 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { ARTIST_PIX_KEY, UBERABA_SHIPPING_FEE } from "../services/database";
+import { ARTIST_PIX_KEY } from "../services/database";
+import {
+  calculateCorreiosShipping,
+  consolidateCartPackage,
+  formatCep,
+  isUberabaCep,
+  normalizeCep,
+} from "../services/correiosShipping";
 import type {
   CartItem,
   OrderRecord,
   PaymentMethod,
   ShippingOption,
+  ShippingQuoteOption,
   UserAccount,
 } from "../types/shop";
 import CreditCardForm from "./CreditCardForm";
+
+export interface CheckoutShippingSelection {
+  shippingOption: ShippingOption;
+  shippingValue: number;
+  shippingServiceName: string;
+  shippingCep: string;
+}
 
 interface CartDrawerModalProps {
   isOpen: boolean;
@@ -17,7 +32,7 @@ interface CartDrawerModalProps {
   onClose: () => void;
   onRemoveItem: (artId: number) => void | Promise<void>;
   onCheckout: (
-    shippingOption: ShippingOption,
+    shippingDetails: CheckoutShippingSelection,
     paymentMethod?: PaymentMethod
   ) => Promise<OrderRecord | null> | OrderRecord | null;
   onDeleteOrder: (orderId: string) => void | Promise<void>;
@@ -49,8 +64,11 @@ export function CartDrawerModal({
   const [step, setStep] = useState<
     "cart" | "shipping" | "pix" | "card" | "card_success"
   >("cart");
-  const [shippingOption, setShippingOption] =
-    useState<ShippingOption>("uberaba");
+  const [destinationCep, setDestinationCep] = useState<string>("");
+  const [quotes, setQuotes] = useState<ShippingQuoteOption[]>([]);
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string>("");
+  const [isCalculatingShipping, setIsCalculatingShipping] = useState<boolean>(false);
+  const [shippingError, setShippingError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
   const [completedOrder, setCompletedOrder] = useState<OrderRecord | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -64,8 +82,16 @@ export function CartDrawerModal({
 
   useEffect(() => {
     if (isOpen) {
+      const initialCep = normalizeCep(
+        currentUser?.address?.cep ||
+          (isUberabaCep(currentUser?.address?.cep) ? "" : "38010000")
+      );
       setStep("cart");
-      setShippingOption("uberaba");
+      setDestinationCep(formatCep(initialCep));
+      setQuotes([]);
+      setSelectedQuoteId("");
+      setIsCalculatingShipping(false);
+      setShippingError(null);
       setPaymentMethod("pix");
       setCompletedOrder(null);
       setQrDataUrl("");
@@ -73,7 +99,40 @@ export function CartDrawerModal({
       setIsGenerating(false);
       setCardResult(null);
     }
-  }, [isOpen]);
+  }, [isOpen, currentUser]);
+
+  const runShippingQuote = async (cepInput: string) => {
+    const clean = normalizeCep(cepInput);
+    if (clean.length !== 8) {
+      setQuotes([]);
+      setSelectedQuoteId("");
+      setShippingError("Digite um CEP válido com 8 dígitos para calcular o frete.");
+      return;
+    }
+
+    setIsCalculatingShipping(true);
+    setShippingError(null);
+    try {
+      const options = await calculateCorreiosShipping({
+        destinationCep: clean,
+        items,
+      });
+      setQuotes(options);
+      setSelectedQuoteId((prev) =>
+        options.some((opt) => opt.id === prev) ? prev : options[0]?.id || ""
+      );
+    } catch (err) {
+      setQuotes([]);
+      setSelectedQuoteId("");
+      setShippingError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível calcular o frete dos Correios."
+      );
+    } finally {
+      setIsCalculatingShipping(false);
+    }
+  };
 
   useEffect(() => {
     if (!completedOrder?.pixPayload || step !== "pix") return;
@@ -109,20 +168,57 @@ export function CartDrawerModal({
     0
   );
 
-  const shippingValue =
-    shippingOption === "uberaba" ? UBERABA_SHIPPING_FEE : 0;
+  const consolidatedPkg = consolidateCartPackage(items);
+  const cleanCep = normalizeCep(destinationCep);
+  const isLocalFreeUberaba = isUberabaCep(cleanCep);
+
+  const selectedQuote =
+    quotes.find((opt) => opt.id === selectedQuoteId) ?? quotes[0] ?? null;
+
+  const shippingValue = isLocalFreeUberaba
+    ? 0
+    : selectedQuote
+      ? Number(selectedQuote.price)
+      : 0;
 
   const totalWithShipping = subtotalValue + shippingValue;
 
-  const handleGoToShipping = () => {
+  const handleGoToShipping = async () => {
     if (items.length === 0) return;
     setStep("shipping");
+    const defaultCep = normalizeCep(destinationCep) || "38010000";
+    setDestinationCep(formatCep(defaultCep));
+    await runShippingQuote(defaultCep);
   };
 
   const handleProceedPayment = async () => {
+    if (cleanCep.length !== 8) {
+      setShippingError("Informe um CEP válido com 8 dígitos.");
+      return;
+    }
+
+    if (!isLocalFreeUberaba && !selectedQuote) {
+      setShippingError("Calcule e selecione uma opção de envio dos Correios.");
+      return;
+    }
+
+    const shippingSelection: CheckoutShippingSelection = isLocalFreeUberaba
+      ? {
+          shippingOption: "uberaba",
+          shippingValue: 0,
+          shippingServiceName: "Frete Grátis Uberaba",
+          shippingCep: formatCep(cleanCep),
+        }
+      : {
+          shippingOption: "correios",
+          shippingValue: Number(selectedQuote!.price),
+          shippingServiceName: selectedQuote!.serviceName,
+          shippingCep: formatCep(cleanCep),
+        };
+
     setIsGenerating(true);
     try {
-      const order = await onCheckout(shippingOption, paymentMethod);
+      const order = await onCheckout(shippingSelection, paymentMethod);
       if (order) {
         setCompletedOrder(order);
         setStep(paymentMethod === "credit_card" ? "card" : "pix");
@@ -328,11 +424,17 @@ export function CartDrawerModal({
               </div>
               <div className="pix-summary-row">
                 <span>
-                  {completedOrder.shippingOption === "uberaba"
-                    ? "Frete (Uberaba):"
-                    : "Retirada / Combinar:"}
+                  {completedOrder.shippingServiceName ||
+                    (completedOrder.shippingOption === "uberaba"
+                      ? "Frete Grátis Uberaba"
+                      : "Correios")}
+                  :
                 </span>
-                <strong>{formatCurrency(completedOrder.shippingValue)}</strong>
+                <strong>
+                  {completedOrder.shippingValue === 0
+                    ? "Grátis"
+                    : formatCurrency(completedOrder.shippingValue)}
+                </strong>
               </div>
               <div className="pix-summary-row pix-summary-total">
                 <span>Total a pagar:</span>
@@ -384,7 +486,7 @@ export function CartDrawerModal({
           <div className="shipping-step-box">
             {currentUser && (
               <div className="shipping-address-card">
-                <strong>Endereço de entrega cadastrado:</strong>
+                <strong>Endereço cadastrado:</strong>
                 <span>
                   {currentUser.street}, {currentUser.number} —{" "}
                   {currentUser.neighborhood}
@@ -394,44 +496,72 @@ export function CartDrawerModal({
             )}
 
             <div className="shipping-options-list">
-              <span className="cart-section-label">Forma de entrega</span>
-              <label
-                className={`shipping-option-card ${
-                  shippingOption === "uberaba" ? "selected" : ""
-                }`}
-              >
+              <span className="cart-section-label">CEP de entrega</span>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                 <input
-                  type="radio"
-                  name="shippingOption"
-                  checked={shippingOption === "uberaba"}
-                  onChange={() => setShippingOption("uberaba")}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="00000-000"
+                  value={destinationCep}
+                  onChange={(e) => setDestinationCep(formatCep(e.target.value))}
+                  style={{
+                    flex: 1,
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    border: "1px solid #cbd5e1",
+                  }}
                 />
-                <div className="shipping-option-texts">
-                  <strong>Frete para qualquer lugar de Uberaba</strong>
-                  <span>Entrega em domicílio em Uberaba</span>
-                </div>
-                <strong className="shipping-option-price">
-                  + {formatCurrency(UBERABA_SHIPPING_FEE)}
-                </strong>
-              </label>
+                <button
+                  type="button"
+                  className="secondary-back-btn"
+                  onClick={() => runShippingQuote(destinationCep)}
+                  disabled={isCalculatingShipping}
+                >
+                  {isCalculatingShipping ? "Calculando..." : "Calcular frete"}
+                </button>
+              </div>
 
-              <label
-                className={`shipping-option-card ${
-                  shippingOption === "retirada" ? "selected" : ""
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="shippingOption"
-                  checked={shippingOption === "retirada"}
-                  onChange={() => setShippingOption("retirada")}
-                />
-                <div className="shipping-option-texts">
-                  <strong>Retirada / Combinar envio</strong>
-                  <span>Sem taxa de frete de Uberaba neste passo</span>
-                </div>
-                <strong className="shipping-option-price">Grátis</strong>
-              </label>
+              <span style={{ fontSize: "0.78rem", color: "#64748b" }}>
+                Pacote consolidado: {consolidatedPkg.totalWeightKg} kg ·{" "}
+                {consolidatedPkg.widthCm}x{consolidatedPkg.heightCm}x
+                {consolidatedPkg.lengthCm} cm
+              </span>
+
+              {shippingError && (
+                <span style={{ fontSize: "0.82rem", color: "#b91c1c", fontWeight: 600 }}>
+                  {shippingError}
+                </span>
+              )}
+
+              {quotes.map((quote) => {
+                const isSelected = selectedQuote?.id === quote.id;
+                return (
+                  <label
+                    key={quote.id}
+                    className={`shipping-option-card ${isSelected ? "selected" : ""}`}
+                  >
+                    <input
+                      type="radio"
+                      name="shippingQuote"
+                      checked={isSelected}
+                      onChange={() => setSelectedQuoteId(quote.id)}
+                    />
+                    <div className="shipping-option-texts">
+                      <strong>
+                        {quote.serviceName}
+                        {quote.isEstimated ? " (estimativa)" : ""}
+                      </strong>
+                      <span>
+                        Prazo estimado: {quote.deliveryDays}{" "}
+                        {quote.deliveryDays === 1 ? "dia útil" : "dias úteis"}
+                      </span>
+                    </div>
+                    <strong className="shipping-option-price">
+                      {quote.price === 0 ? "Grátis" : formatCurrency(quote.price)}
+                    </strong>
+                  </label>
+                );
+              })}
             </div>
 
             <div className="shipping-options-list">
@@ -479,8 +609,16 @@ export function CartDrawerModal({
                 <span>{formatCurrency(subtotalValue)}</span>
               </div>
               <div className="pix-summary-row">
-                <span>Frete:</span>
-                <span>{formatCurrency(shippingValue)}</span>
+                <span>
+                  {isLocalFreeUberaba
+                    ? "Frete (Uberaba):"
+                    : selectedQuote
+                      ? `Frete (${selectedQuote.serviceName}):`
+                      : "Frete:"}
+                </span>
+                <span>
+                  {shippingValue === 0 ? "Grátis" : formatCurrency(shippingValue)}
+                </span>
               </div>
               <div className="cart-total-line">
                 <span>
@@ -503,7 +641,11 @@ export function CartDrawerModal({
                   type="button"
                   className="checkout-btn"
                   onClick={handleProceedPayment}
-                  disabled={isGenerating}
+                  disabled={
+                    isGenerating ||
+                    isCalculatingShipping ||
+                    (!isLocalFreeUberaba && !selectedQuote)
+                  }
                 >
                   {isGenerating
                     ? "Gerando..."

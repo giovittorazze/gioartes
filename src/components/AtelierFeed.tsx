@@ -1,248 +1,384 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { DEFAULT_USER_AVATAR } from "../services/database";
-import { supabase } from "../services/supabaseClient";
+import { useEffect, useState, type FormEvent } from "react";
+import { supabase } from "../services/supabase";
 import { calculateLevelFromXp } from "../lib/levelSystem";
+import { DEFAULT_USER_AVATAR } from "../services/database";
+import { awardXpAndSyncProfile, type XpToastPayload } from "../services/xpReward";
 import { AvatarWithFrame } from "./AvatarWithFrame";
 import { BadgeIcon } from "./BadgeIcon";
 import { getActiveBadgeForUser } from "../pages/VisitedUserProfilePage";
-import type {
-  AtelierComment,
-  AtelierEngagementState,
-  AtelierMediaItem,
-  AtelierPost,
-} from "../types/atelier";
+import type { AtelierPost } from "../types/atelier";
 
-export type AtelierCurrentUser = {
-  id: string;
-  name: string;
-  avatarUrl?: string | null;
-};
+export const ADMIN_USER_IDS = new Set<string>([
+  // Cole aqui o seu UUID do Supabase Auth / profiles.id, ex.:
+  // "11111111-1111-1111-1111-111111111111",
+  "usr_1798133597018_e8yxz",
+]);
 
-type AtelierFeedProps = {
-  posts: AtelierPost[];
-  currentUser: AtelierCurrentUser | null;
-  onRequireAuth: () => void;
-  onOpenUserProfile?: (userId: string) => void;
-};
+export const ADMIN_EMAILS = new Set<string>([
+  // Cole aqui o seu e-mail de administrador em minúsculas, ex.:
+  // "seu-email@dominio.com",
+  "gvittorazze@icloud.com"
+]);
 
-type ActiveMediaState = {
-  postTitle: string;
-  items: AtelierMediaItem[];
-  index: number;
-} | null;
+export function isAdminAccount(input?: {
+  userId?: string | null;
+  email?: string | null;
+  role?: string | null;
+  isAdmin?: boolean | null;
+}): boolean {
+  if (!input) return false;
+  if (input.isAdmin) return true;
+  if (String(input.role || "").trim().toLowerCase() === "admin") return true;
 
-interface DbAtelierLikeRow {
-  post_id: string;
-  user_id: string;
+  const normalizedId = String(input.userId || "").trim();
+  if (normalizedId && ADMIN_USER_IDS.has(normalizedId)) {
+    return true;
+  }
+
+  const normalizedEmail = String(input.email || "").trim().toLowerCase();
+  if (normalizedEmail && ADMIN_EMAILS.has(normalizedEmail)) {
+    return true;
+  }
+
+  return false;
 }
 
-interface DbAtelierCommentRow {
+function AdminBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={compact ? "admin-badge-pill compact" : "admin-badge-pill"}
+      title="Administrador do Atelier"
+    >
+      <span className="admin-badge-crown" aria-hidden="true">
+        ♛
+      </span>
+      <span>Administrador</span>
+    </span>
+  );
+}
+
+export interface AtelierFeedUser {
+  id: string;
+  name: string;
+  email?: string | null;
+  avatarUrl?: string | null;
+  xp?: number;
+}
+
+interface AtelierCommentItem {
   id: string;
   post_id: string;
   user_id: string;
   author_name: string;
-  author_avatar: string | null;
+  author_avatar?: string | null;
   content: string;
   created_at: string;
 }
 
 interface AuthorProfileMeta {
+  id: string;
   fullName: string;
   avatarUrl: string | null;
   level: number;
 }
 
+interface AtelierLightboxState {
+  postTitle: string;
+  items: AtelierPost["media"];
+  index: number;
+}
+
+interface AtelierFeedProps {
+  posts: AtelierPost[];
+  currentUser: AtelierFeedUser | null;
+  onRequireAuth: () => void;
+  onOpenUserProfile?: (userId: string) => void;
+  onProfileXpUpdated?: (nextXp: number, nextLevel: number) => void;
+  onShowXpToast?: (toast: XpToastPayload) => void;
+}
+
+const ATELIER_LIKE_XP = 50;
+const ATELIER_COMMENT_XP = 10;
+
+export function formatFullDateAndTime(iso?: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function generateCommentId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isValidImageSource(src?: string | null): boolean {
+  if (!src) return false;
+  const trimmed = src.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:image/") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("/")
+  );
+}
+
 function resolveAvatarUrl(...candidates: Array<string | null | undefined>): string {
-  for (const src of candidates) {
-    if (!src) continue;
-    const trimmed = src.trim();
-    if (!trimmed) continue;
-    if (
-      trimmed.startsWith("http://") ||
-      trimmed.startsWith("https://") ||
-      trimmed.startsWith("data:image/") ||
-      trimmed.startsWith("blob:") ||
-      trimmed.startsWith("/")
-    ) {
-      return trimmed;
+  for (const candidate of candidates) {
+    if (isValidImageSource(candidate)) {
+      return candidate!.trim();
     }
   }
   return DEFAULT_USER_AVATAR;
 }
 
-function mapAtelierCommentRow(row: DbAtelierCommentRow): AtelierComment {
-  return {
-    id: String(row.id),
-    postId: String(row.post_id),
-    userId: String(row.user_id),
-    authorName: String(row.author_name || "Usuário"),
-    authorAvatar: resolveAvatarUrl(row.author_avatar),
-    content: String(row.content || ""),
-    createdAt: String(row.created_at || ""),
+function extractPostAuthorId(post: AtelierPost): string | null {
+  const raw = post as AtelierPost & {
+    userId?: string | null;
+    user_id?: string | null;
+    authorId?: string | null;
+    author_id?: string | null;
   };
+  const found = raw.userId || raw.user_id || raw.authorId || raw.author_id;
+  return found ? String(found) : null;
 }
 
-export const AtelierFeed: React.FC<AtelierFeedProps> = ({
+export function AtelierFeed({
   posts,
   currentUser,
   onRequireAuth,
   onOpenUserProfile,
-}) => {
-  const [likesCountByPost, setLikesCountByPost] = useState<
-    Record<string, number>
-  >({});
-  const [likedPostIds, setLikedPostIds] = useState<string[]>([]);
+  onProfileXpUpdated,
+  onShowXpToast,
+}: AtelierFeedProps) {
+  const [likesByPost, setLikesByPost] = useState<Record<string, string[]>>({});
   const [commentsByPost, setCommentsByPost] = useState<
-    Record<string, AtelierComment[]>
+    Record<string, AtelierCommentItem[]>
   >({});
   const [authorsById, setAuthorsById] = useState<
     Record<string, AuthorProfileMeta>
   >({});
-  const [likeBusyIds, setLikeBusyIds] = useState<Record<string, boolean>>({});
-
-  const [activeMedia, setActiveMedia] = useState<ActiveMediaState>(null);
-  const [commentsPost, setCommentsPost] = useState<AtelierPost | null>(null);
-  const [commentText, setCommentText] = useState("");
-  const [commentSubmitting, setCommentSubmitting] = useState(false);
-  const [commentError, setCommentError] = useState<string | null>(null);
-
-  const applyEngagement = (state: AtelierEngagementState) => {
-    setLikesCountByPost(state.likesCountByPost);
-    setLikedPostIds(state.likedPostIds);
-    setCommentsByPost(state.commentsByPost);
-  };
-
-  const loadProfilesForComments = useCallback(
-    async (commentsList: AtelierComment[]) => {
-      const uniqueIds = Array.from(
-        new Set(commentsList.map((c) => String(c.userId)).filter(Boolean))
-      );
-
-      if (uniqueIds.length === 0) return;
-
-      const { data: profiles, error } = await supabase
-        .from("profiles")
-        .select("id, full_name, avatar_url, xp, level")
-        .in("id", uniqueIds);
-
-      if (error || !Array.isArray(profiles)) return;
-
-      setAuthorsById((prev) => {
-        const nextMap: Record<string, AuthorProfileMeta> = { ...prev };
-        for (const p of profiles) {
-          const xpVal = Number(p.xp ?? 0);
-          const lvlVal =
-            p.level !== null && p.level !== undefined
-              ? Number(p.level)
-              : calculateLevelFromXp(xpVal);
-          nextMap[String(p.id)] = {
-            fullName: String(p.full_name || "Membro"),
-            avatarUrl: p.avatar_url || null,
-            level: Number.isFinite(lvlVal) ? lvlVal : 1,
-          };
-        }
-        return nextMap;
-      });
-    },
-    []
+  const [authorIdByName, setAuthorIdByName] = useState<Record<string, string>>(
+    {}
   );
-
-  const loadEngagement = useCallback(async () => {
-    const postIds = posts.map((p) => p.id);
-    if (postIds.length === 0) {
-      applyEngagement({
-        likesCountByPost: {},
-        likedPostIds: [],
-        commentsByPost: {},
-      });
-      return;
-    }
-
-    const [
-      { data: likesData, error: likesError },
-      { data: commentsData, error: commentsError },
-    ] = await Promise.all([
-      supabase
-        .from("atelier_post_likes")
-        .select("post_id, user_id")
-        .in("post_id", postIds),
-      supabase
-        .from("atelier_post_comments")
-        .select("*")
-        .in("post_id", postIds)
-        .order("created_at", { ascending: true }),
-    ]);
-
-    if (!likesError) {
-      const nextLikesCount: Record<string, number> = {};
-      const likedSet = new Set<string>();
-
-      for (const row of (likesData ?? []) as DbAtelierLikeRow[]) {
-        const pId = String(row.post_id);
-        nextLikesCount[pId] = (nextLikesCount[pId] ?? 0) + 1;
-        if (currentUser && row.user_id === currentUser.id) {
-          likedSet.add(pId);
-        }
-      }
-
-      setLikesCountByPost(nextLikesCount);
-      setLikedPostIds(Array.from(likedSet));
-    }
-
-    if (!commentsError) {
-      const allMapped: AtelierComment[] = [];
-      const nextCommentsByPost: Record<string, AtelierComment[]> = {};
-      for (const raw of (commentsData ?? []) as DbAtelierCommentRow[]) {
-        const mapped = mapAtelierCommentRow(raw);
-        allMapped.push(mapped);
-        if (!nextCommentsByPost[mapped.postId]) {
-          nextCommentsByPost[mapped.postId] = [];
-        }
-        nextCommentsByPost[mapped.postId].push(mapped);
-      }
-
-      setCommentsByPost(nextCommentsByPost);
-      await loadProfilesForComments(allMapped);
-    }
-  }, [currentUser, loadProfilesForComments, posts]);
+  const [brokenAvatarIds, setBrokenAvatarIds] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(
+    null
+  );
+  const [commentDraft, setCommentDraft] = useState("");
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [busyPostId, setBusyPostId] = useState<string | null>(null);
+  const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<AtelierLightboxState | null>(null);
 
   useEffect(() => {
-    void loadEngagement();
-  }, [loadEngagement]);
-
-  useEffect(() => {
-    if (!commentsPost) return;
-    const postComments = commentsByPost[commentsPost.id] ?? [];
-    if (postComments.length > 0) {
-      void loadProfilesForComments(postComments);
-    }
-  }, [commentsByPost, commentsPost, loadProfilesForComments]);
-
-  useEffect(() => {
-    if (!activeMedia) return;
+    if (!lightbox) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setActiveMedia(null);
-      } else if (event.key === "ArrowRight") {
-        setActiveMedia((prev) => {
-          if (!prev || prev.items.length <= 1) return prev;
-          return { ...prev, index: (prev.index + 1) % prev.items.length };
-        });
-      } else if (event.key === "ArrowLeft") {
-        setActiveMedia((prev) => {
-          if (!prev || prev.items.length <= 1) return prev;
-          return {
-            ...prev,
-            index: (prev.index - 1 + prev.items.length) % prev.items.length,
-          };
-        });
+        setLightbox(null);
+      } else if (event.key === "ArrowRight" && lightbox.items.length > 1) {
+        setLightbox((prev) =>
+          prev
+            ? { ...prev, index: (prev.index + 1) % prev.items.length }
+            : null
+        );
+      } else if (event.key === "ArrowLeft" && lightbox.items.length > 1) {
+        setLightbox((prev) =>
+          prev
+            ? {
+                ...prev,
+                index:
+                  (prev.index - 1 + prev.items.length) % prev.items.length,
+              }
+            : null
+        );
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeMedia]);
+  }, [lightbox]);
+
+  const loadAuthorsMeta = async (userIds: string[]) => {
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("id, full_name, avatar_url, xp, level")
+      .in("id", uniqueIds);
+
+    if (Array.isArray(profiles)) {
+      setAuthorsById((prev) => {
+        const next = { ...prev };
+        for (const p of profiles) {
+          const idStr = String(p.id);
+          const xpVal = Number(p.xp ?? 0);
+          const lvlVal = Number(p.level ?? calculateLevelFromXp(xpVal));
+          next[idStr] = {
+            id: idStr,
+            fullName: String(p.full_name || "Membro"),
+            avatarUrl: p.avatar_url || null,
+            level: lvlVal,
+          };
+        }
+        return next;
+      });
+
+      setAuthorIdByName((prev) => {
+        const next = { ...prev };
+        for (const p of profiles) {
+          const nameKey = String(p.full_name || "").trim().toLowerCase();
+          if (nameKey) {
+            next[nameKey] = String(p.id);
+          }
+        }
+        return next;
+      });
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    (async () => {
+      const postNames = posts
+        .map((p) => String(p.author || "").trim())
+        .filter(Boolean);
+
+      if (postNames.length > 0 && active) {
+        const { data: namedProfiles } = await supabase
+          .from("profiles")
+          .select("id, full_name, avatar_url, xp, level")
+          .in("full_name", Array.from(new Set(postNames)));
+
+        if (active && Array.isArray(namedProfiles)) {
+          setAuthorsById((prev) => {
+            const next = { ...prev };
+            for (const p of namedProfiles) {
+              const idStr = String(p.id);
+              const xpVal = Number(p.xp ?? 0);
+              const lvlVal = Number(p.level ?? calculateLevelFromXp(xpVal));
+              next[idStr] = {
+                id: idStr,
+                fullName: String(p.full_name || "Membro"),
+                avatarUrl: p.avatar_url || null,
+                level: lvlVal,
+              };
+            }
+            return next;
+          });
+
+          setAuthorIdByName((prev) => {
+            const next = { ...prev };
+            for (const p of namedProfiles) {
+              const nameKey = String(p.full_name || "").trim().toLowerCase();
+              if (nameKey) {
+                next[nameKey] = String(p.id);
+              }
+            }
+            return next;
+          });
+        }
+      }
+
+      const [
+        { data: likesData, error: likesError },
+        { data: commentsData, error: commentsError },
+      ] = await Promise.all([
+        supabase.from("atelier_post_likes").select("post_id, user_id"),
+        supabase
+          .from("atelier_post_comments")
+          .select(
+            "id, post_id, user_id, author_name, author_avatar, content, created_at"
+          )
+          .order("created_at", { ascending: true }),
+      ]);
+
+      if (!active) return;
+
+      if (!likesError && likesData) {
+        const map: Record<string, string[]> = {};
+        for (const row of likesData as Array<{
+          post_id: string;
+          user_id: string;
+        }>) {
+          const pid = String(row.post_id);
+          const uid = String(row.user_id);
+          if (!map[pid]) map[pid] = [];
+          if (!map[pid].includes(uid)) {
+            map[pid].push(uid);
+          }
+        }
+        setLikesByPost(map);
+      }
+
+      if (!commentsError && commentsData) {
+        const list = commentsData as AtelierCommentItem[];
+        const grouped: Record<string, AtelierCommentItem[]> = {};
+        for (const row of list) {
+          const pid = String(row.post_id);
+          if (!grouped[pid]) grouped[pid] = [];
+          grouped[pid].push({
+            ...row,
+            id: String(row.id),
+            post_id: pid,
+            user_id: String(row.user_id),
+          });
+        }
+        setCommentsByPost(grouped);
+
+        const authorIds = list.map((c) => String(c.user_id));
+        for (const p of posts) {
+          const explicitId = extractPostAuthorId(p);
+          if (explicitId) authorIds.push(explicitId);
+        }
+        if (currentUser?.id) authorIds.push(String(currentUser.id));
+        await loadAuthorsMeta(authorIds);
+      } else if (currentUser?.id) {
+        await loadAuthorsMeta([String(currentUser.id)]);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [posts, currentUser?.id]);
+
+  const activeCommentsPost = openCommentsPostId
+    ? posts.find((p) => String(p.id) === String(openCommentsPostId)) ?? null
+    : null;
+  const activePostComments = activeCommentsPost
+    ? commentsByPost[String(activeCommentsPost.id)] ?? []
+    : [];
+
+  const handleOpenCommentsModal = (postId: string) => {
+    setCommentDraft("");
+    setCommentError(null);
+    setOpenCommentsPostId(String(postId));
+    if (currentUser?.id) {
+      void loadAuthorsMeta([String(currentUser.id)]);
+    }
+  };
+
+  const handleCloseCommentsModal = () => {
+    setOpenCommentsPostId(null);
+    setCommentDraft("");
+    setCommentError(null);
+  };
 
   const handleLikeClick = async (postId: string) => {
     if (!currentUser) {
@@ -250,279 +386,391 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
       return;
     }
 
-    if (likeBusyIds[postId]) return;
-    setLikeBusyIds((prev) => ({ ...prev, [postId]: true }));
+    const pid = String(postId);
+    const uid = String(currentUser.id);
+    if (busyPostId === pid) return;
+    setBusyPostId(pid);
 
     try {
-      const { data: existing } = await supabase
-        .from("atelier_post_likes")
-        .select("post_id")
-        .eq("post_id", postId)
-        .eq("user_id", currentUser.id)
-        .maybeSingle();
+      const currentLikes = likesByPost[pid] ?? [];
+      const existing = currentLikes.includes(uid);
 
       if (existing) {
-        await supabase
+        const { error: deleteError } = await supabase
           .from("atelier_post_likes")
           .delete()
-          .eq("post_id", postId)
-          .eq("user_id", currentUser.id);
-      } else {
-        await supabase.from("atelier_post_likes").insert({
-          post_id: postId,
-          user_id: currentUser.id,
-        });
-      }
+          .eq("post_id", pid)
+          .eq("user_id", uid);
 
-      await loadEngagement();
+        if (!deleteError) {
+          setLikesByPost((prev) => ({
+            ...prev,
+            [pid]: (prev[pid] ?? []).filter((id) => id !== uid),
+          }));
+
+          if (onProfileXpUpdated && onShowXpToast) {
+            await awardXpAndSyncProfile({
+              userId: uid,
+              currentXp: currentUser.xp ?? 0,
+              xpAmount: -ATELIER_LIKE_XP,
+              reason: "Perdeu EXP por descurtir a foto",
+              onProfileXpUpdated,
+              onShowXpToast,
+            });
+          }
+        }
+      } else {
+        const { error: insertError } = await supabase
+          .from("atelier_post_likes")
+          .insert({
+            post_id: pid,
+            user_id: uid,
+          });
+
+        if (!insertError) {
+          setLikesByPost((prev) => ({
+            ...prev,
+            [pid]: [...(prev[pid] ?? []), uid],
+          }));
+
+          if (onProfileXpUpdated && onShowXpToast) {
+            await awardXpAndSyncProfile({
+              userId: uid,
+              currentXp: currentUser.xp ?? 0,
+              xpAmount: ATELIER_LIKE_XP,
+              reason: "Curtiu uma foto do Atelier",
+              onProfileXpUpdated,
+              onShowXpToast,
+            });
+          }
+        }
+      }
     } finally {
-      setLikeBusyIds((prev) => ({ ...prev, [postId]: false }));
+      setBusyPostId(null);
     }
   };
 
-  const handleOpenComments = (post: AtelierPost) => {
+  const handleCommentSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+    postId: string
+  ) => {
+    event.preventDefault();
     setCommentError(null);
-    setCommentText("");
-    setCommentsPost(post);
-  };
 
-  const handleSelectAuthorProfile = (userId: string) => {
-    if (!userId || !onOpenUserProfile) return;
-    setCommentsPost(null);
-    onOpenUserProfile(userId);
-  };
-
-  const handleCommentSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
     if (!currentUser) {
-      setCommentsPost(null);
       onRequireAuth();
       return;
     }
-    if (!commentsPost) return;
 
-    const cleanText = commentText.trim();
-    if (!cleanText) {
-      setCommentError("Escreva um comentário antes de enviar.");
-      return;
-    }
+    const pid = String(postId);
+    const uid = String(currentUser.id);
+    const text = commentDraft.trim();
+    if (!text || busyPostId === pid) return;
 
-    setCommentSubmitting(true);
-    setCommentError(null);
+    setBusyPostId(pid);
 
     try {
-      const generatedId = `acmt_${Date.now()}_${Math.random()
-        .toString(36)
-        .slice(2, 8)}`;
+      let resolvedName = currentUser.name?.trim() || "";
+      let resolvedAvatar = currentUser.avatarUrl?.trim() || "";
 
-      const { error } = await supabase.from("atelier_post_comments").insert({
-        id: generatedId,
-        post_id: commentsPost.id,
-        user_id: currentUser.id,
-        author_name: currentUser.name,
-        author_avatar: resolveAvatarUrl(currentUser.avatarUrl),
-        content: cleanText,
-        created_at: new Date().toISOString(),
-      });
+      if (!resolvedName || !isValidImageSource(resolvedAvatar)) {
+        const { data: profileRow } = await supabase
+          .from("profiles")
+          .select("full_name, avatar_url")
+          .eq("id", uid)
+          .maybeSingle();
+
+        if (!resolvedName) {
+          resolvedName = String(profileRow?.full_name || "").trim() || "Membro";
+        }
+        if (!isValidImageSource(resolvedAvatar)) {
+          resolvedAvatar = String(profileRow?.avatar_url || "").trim();
+        }
+      }
+
+      const finalAvatar = resolveAvatarUrl(currentUser.avatarUrl, resolvedAvatar);
+      const commentId = generateCommentId();
+
+      const { data, error } = await supabase
+        .from("atelier_post_comments")
+        .insert({
+          id: commentId,
+          post_id: pid,
+          user_id: uid,
+          author_name: resolvedName,
+          author_avatar: finalAvatar,
+          content: text,
+        })
+        .select(
+          "id, post_id, user_id, author_name, author_avatar, content, created_at"
+        )
+        .single();
 
       if (error) {
-        setCommentError("Não foi possível salvar o comentário.");
+        setCommentError(
+          error.message || "Não foi possível publicar o comentário."
+        );
         return;
       }
 
-      setCommentText("");
-      await loadEngagement();
+      const created: AtelierCommentItem = data
+        ? {
+            ...(data as AtelierCommentItem),
+            id: String((data as AtelierCommentItem).id),
+            post_id: String((data as AtelierCommentItem).post_id),
+            user_id: String((data as AtelierCommentItem).user_id),
+          }
+        : {
+            id: commentId,
+            post_id: pid,
+            user_id: uid,
+            author_name: resolvedName,
+            author_avatar: finalAvatar,
+            content: text,
+            created_at: new Date().toISOString(),
+          };
+
+      setCommentsByPost((prev) => ({
+        ...prev,
+        [pid]: [...(prev[pid] ?? []), created],
+      }));
+      setCommentDraft("");
+
+      await loadAuthorsMeta([uid]);
+
+      if (onProfileXpUpdated && onShowXpToast) {
+        await awardXpAndSyncProfile({
+          userId: uid,
+          currentXp: currentUser.xp ?? 0,
+          xpAmount: ATELIER_COMMENT_XP,
+          reason: "Comentou no Atelier (+10 EXP)",
+          onProfileXpUpdated,
+          onShowXpToast,
+        });
+      }
     } finally {
-      setCommentSubmitting(false);
+      setBusyPostId(null);
     }
   };
 
-  const handleDeleteComment = async (comment: AtelierComment) => {
-    if (!currentUser || comment.userId !== currentUser.id) return;
-
-    const { error } = await supabase
-      .from("atelier_post_comments")
-      .delete()
-      .eq("id", comment.id)
-      .eq("user_id", currentUser.id);
-
-    if (error) {
-      setCommentError("Não foi possível excluir o comentário.");
+  const handleDeleteComment = async (postId: string, commentId: string) => {
+    if (!currentUser) {
+      onRequireAuth();
       return;
     }
 
-    await loadEngagement();
+    const pid = String(postId);
+    const cid = String(commentId);
+    const uid = String(currentUser.id);
+    if (busyCommentId === cid) return;
+    setBusyCommentId(cid);
+    setCommentError(null);
+
+    try {
+      const { error } = await supabase
+        .from("atelier_post_comments")
+        .delete()
+        .eq("id", cid)
+        .eq("user_id", uid);
+
+      if (!error) {
+        setCommentsByPost((prev) => ({
+          ...prev,
+          [pid]: (prev[pid] ?? []).filter((item) => String(item.id) !== cid),
+        }));
+
+        if (onProfileXpUpdated && onShowXpToast) {
+          await awardXpAndSyncProfile({
+            userId: uid,
+            currentXp: currentUser.xp ?? 0,
+            xpAmount: -ATELIER_COMMENT_XP,
+            reason: "Perdeu EXP por apagar o comentário (-10 EXP)",
+            onProfileXpUpdated,
+            onShowXpToast,
+          });
+        }
+      }
+    } finally {
+      setBusyCommentId(null);
+    }
   };
 
-  const currentMedia = activeMedia ? activeMedia.items[activeMedia.index] : null;
-  const activePostComments = commentsPost
-    ? commentsByPost[commentsPost.id] ?? []
-    : [];
+  const currentLightboxItem = lightbox
+    ? lightbox.items[lightbox.index] ?? null
+    : null;
 
   return (
-    <div className="atelier-feed-wrapper">
-      <div className="atelier-feed-header">
-        <span className="atelier-pill">Bastidores &amp; Criação</span>
-        <h1 className="atelier-page-title">Dia-a-dia no Atelier</h1>
-      </div>
+    <div className="atelier-feed">
+      {posts.map((post) => {
+        const pid = String(post.id);
+        const postLikes = likesByPost[pid] ?? [];
+        const isLiked = currentUser
+          ? postLikes.includes(String(currentUser.id))
+          : false;
+        const postComments = commentsByPost[pid] ?? [];
+        const authorNameKey = String(post.author || "").trim().toLowerCase();
+        const resolvedAuthorId =
+          extractPostAuthorId(post) ||
+          (authorNameKey ? authorIdByName[authorNameKey] : null) ||
+          (currentUser &&
+          authorNameKey &&
+          String(currentUser.name || "").trim().toLowerCase() === authorNameKey
+            ? String(currentUser.id)
+            : null) ||
+          (authorNameKey ? `name:${encodeURIComponent(authorNameKey)}` : null);
 
-      <div className="atelier-feed-list">
-        {posts.map((post) => {
-          const isLiked = likedPostIds.includes(post.id);
-          const likesCount = likesCountByPost[post.id] ?? post.likesCount ?? 0;
-          const commentsCount =
-            (commentsByPost[post.id] ?? []).length || (post.commentsCount ?? 0);
+        const isPostAuthorAdmin = isAdminAccount({
+          userId: resolvedAuthorId,
+          email:
+            currentUser && String(currentUser.id) === String(resolvedAuthorId)
+              ? currentUser.email
+              : null,
+        });
 
-          return (
-            <article key={post.id} className="atelier-post-card">
-              <div className="atelier-post-top">
-                <span className="atelier-post-tag">Processo criativo</span>
-                <span className="atelier-post-date">{post.publishedAt}</span>
+        return (
+          <article
+            key={pid}
+            className={
+              isPostAuthorAdmin
+                ? "atelier-post-card admin-post-card"
+                : "atelier-post-card"
+            }
+          >
+            <header className="atelier-post-header">
+              <div>
+                <h3>{post.title}</h3>
+                <span className="atelier-post-meta">
+                  {onOpenUserProfile && resolvedAuthorId ? (
+                    <button
+                      type="button"
+                      className="comment-author-btn"
+                      onClick={() => onOpenUserProfile(resolvedAuthorId)}
+                    >
+                      {post.author}
+                    </button>
+                  ) : (
+                    <span>{post.author}</span>
+                  )}
+                  {isPostAuthorAdmin && <AdminBadge compact />} •{" "}
+                  {post.publishedAt}
+                </span>
               </div>
+            </header>
 
-              <div className="atelier-post-copy">
-                <h2 className="atelier-post-title">{post.title}</h2>
-                {post.description && (
-                  <p className="atelier-post-description">{post.description}</p>
-                )}
-              </div>
+            <p className="atelier-post-description">{post.description}</p>
 
-              <div
-                className={`atelier-media-grid ${
-                  post.media.length === 1 ? "single-media" : "multi-media"
-                }`}
-              >
-                {post.media.map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="atelier-media-slot"
-                    onClick={() =>
-                      setActiveMedia({
-                        postTitle: post.title,
-                        items: post.media,
-                        index: idx,
-                      })
-                    }
-                    aria-label={`Abrir mídia ${idx + 1} de ${post.title}`}
-                  >
-                    {item.type === "video" ? (
-                      <video
-                        src={item.src}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="atelier-media-thumb"
-                      />
+            {post.media.length > 0 && (
+              <div className="atelier-post-media-grid">
+                {post.media.map((media, mediaIdx) => (
+                  <figure key={media.id} className="atelier-post-media-item">
+                    {media.type === "video" ? (
+                      <div className="atelier-media-slot">
+                        <video src={media.src} controls playsInline />
+                        <button
+                          type="button"
+                          className="atelier-media-expand"
+                          aria-label={`Ampliar vídeo ${media.alt || post.title}`}
+                          onClick={() =>
+                            setLightbox({
+                              postTitle: post.title,
+                              items: post.media,
+                              index: mediaIdx,
+                            })
+                          }
+                        >
+                          ⤢
+                        </button>
+                      </div>
                     ) : (
-                      <img
-                        src={item.src}
-                        alt={item.alt}
-                        className="atelier-media-thumb"
-                      />
+                      <button
+                        type="button"
+                        className="atelier-media-slot"
+                        aria-label={`Ampliar foto ${media.alt || post.title}`}
+                        onClick={() =>
+                          setLightbox({
+                            postTitle: post.title,
+                            items: post.media,
+                            index: mediaIdx,
+                          })
+                        }
+                      >
+                        <img
+                          src={media.src}
+                          alt={media.alt}
+                          className="atelier-media-thumb"
+                          loading="lazy"
+                        />
+                        <span className="atelier-media-expand" aria-hidden="true">
+                          ⤢
+                        </span>
+                      </button>
                     )}
-                    <span className="atelier-media-expand" aria-hidden="true">
-                      {item.type === "video" ? "▶" : "⤢"}
-                    </span>
-                  </button>
+                    {media.alt && <figcaption>{media.alt}</figcaption>}
+                  </figure>
                 ))}
               </div>
+            )}
 
-              <p className="atelier-post-meta">
-                {post.publishedAt} - postado por{" "}
-                <strong>{post.author || "Giovanni Vittorazze"}</strong>
-              </p>
+            <div className="art-social-row">
+              <button
+                type="button"
+                className={`art-like-btn ${isLiked ? "liked" : ""}`}
+                disabled={busyPostId === pid}
+                onClick={() => handleLikeClick(pid)}
+              >
+                <span className="art-like-heart">{isLiked ? "♥" : "♡"}</span>
+                <span>{isLiked ? "Curtido" : "Curtir"}</span>
+                <span className="art-social-count">{postLikes.length}</span>
+              </button>
 
-              <div className="atelier-post-footer">
-                <div className="art-social-row atelier-social-inline">
-                  <button
-                    type="button"
-                    className={`art-like-btn ${isLiked ? "liked" : ""} ${
-                      !currentUser ? "guest-lock" : ""
-                    }`}
-                    onClick={() => handleLikeClick(post.id)}
-                    aria-label={
-                      currentUser
-                        ? `Curtir ${post.title}`
-                        : `Entre para curtir ${post.title}`
-                    }
-                    title={
-                      currentUser
-                        ? isLiked
-                          ? "Remover curtida"
-                          : "Curtir postagem"
-                        : "Faça login para curtir"
-                    }
-                  >
-                    <span className="art-like-heart">
-                      {isLiked ? "♥" : "♡"}
-                    </span>
-                    <span>Curtir</span>
-                    <span className="art-social-count">{likesCount}</span>
-                  </button>
+              <button
+                type="button"
+                className="art-comment-btn"
+                onClick={() => handleOpenCommentsModal(pid)}
+              >
+                <span>Comentários</span>
+                <span className="art-social-count">{postComments.length}</span>
+              </button>
+            </div>
+          </article>
+        );
+      })}
 
-                  <button
-                    type="button"
-                    className="art-comment-btn"
-                    onClick={() => handleOpenComments(post)}
-                    aria-label={`Ver comentários de ${post.title}`}
-                  >
-                    <span>Comentários</span>
-                    <span className="art-social-count">{commentsCount}</span>
-                  </button>
-                </div>
-
-                {!currentUser && (
-                  <button
-                    type="button"
-                    className="atelier-guest-badge"
-                    onClick={onRequireAuth}
-                  >
-                    Registre-se para curtir e comentar
-                  </button>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-
-      {activeMedia && currentMedia && (
+      {lightbox && currentLightboxItem && (
         <div
           className="lightbox-overlay"
-          onClick={() => setActiveMedia(null)}
           role="dialog"
           aria-modal="true"
-          aria-label={activeMedia.postTitle}
+          aria-label={currentLightboxItem.alt || lightbox.postTitle}
+          onClick={() => setLightbox(null)}
         >
           <button
             type="button"
             className="lightbox-close"
-            onClick={(e) => {
-              e.stopPropagation();
-              setActiveMedia(null);
-            }}
-            aria-label="Fechar visualizador"
+            aria-label="Fechar visualização ampliada"
+            onClick={() => setLightbox(null)}
           >
             ✕
           </button>
 
-          {activeMedia.items.length > 1 && (
+          {lightbox.items.length > 1 && (
             <button
               type="button"
               className="lightbox-nav lightbox-prev"
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveMedia((prev) => {
-                  if (!prev) return null;
-                  return {
-                    ...prev,
-                    index:
-                      (prev.index - 1 + prev.items.length) % prev.items.length,
-                  };
-                });
-              }}
               aria-label="Mídia anterior"
+              onClick={(event) => {
+                event.stopPropagation();
+                setLightbox((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        index:
+                          (prev.index - 1 + prev.items.length) %
+                          prev.items.length,
+                      }
+                    : null
+                );
+              }}
             >
               ‹
             </button>
@@ -530,225 +778,265 @@ export const AtelierFeed: React.FC<AtelierFeedProps> = ({
 
           <div
             className="lightbox-stage"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
           >
-            {currentMedia.type === "video" ? (
+            {currentLightboxItem.type === "video" ? (
               <video
-                key={currentMedia.src}
-                src={currentMedia.src}
+                src={currentLightboxItem.src}
+                className="lightbox-media"
                 controls
                 autoPlay
                 playsInline
-                className="lightbox-media"
               />
             ) : (
               <img
-                src={currentMedia.src}
-                alt={currentMedia.alt}
+                src={currentLightboxItem.src}
+                alt={currentLightboxItem.alt || lightbox.postTitle}
                 className="lightbox-media"
               />
             )}
           </div>
 
-          {activeMedia.items.length > 1 && (
+          {lightbox.items.length > 1 && (
             <button
               type="button"
               className="lightbox-nav lightbox-next"
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveMedia((prev) => {
-                  if (!prev) return null;
-                  return {
-                    ...prev,
-                    index: (prev.index + 1) % prev.items.length,
-                  };
-                });
-              }}
               aria-label="Próxima mídia"
+              onClick={(event) => {
+                event.stopPropagation();
+                setLightbox((prev) =>
+                  prev
+                    ? { ...prev, index: (prev.index + 1) % prev.items.length }
+                    : null
+                );
+              }}
             >
               ›
             </button>
           )}
 
-          <div className="lightbox-counter">
-            {activeMedia.postTitle} • {activeMedia.index + 1} /{" "}
-            {activeMedia.items.length}
-            {currentMedia.type === "video" ? " (Vídeo)" : ""}
-          </div>
+          {lightbox.items.length > 1 && (
+            <div className="lightbox-counter">
+              {lightbox.index + 1} / {lightbox.items.length}
+            </div>
+          )}
         </div>
       )}
 
-      {commentsPost && (
+      {activeCommentsPost && (
         <div
           className="shop-modal-backdrop"
-          onClick={() => setCommentsPost(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Comentários em ${commentsPost.title}`}
+          onClick={handleCloseCommentsModal}
         >
           <div
             className="shop-modal-card art-comments-modal"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
           >
-            <div className="shop-modal-header">
-              <h2>Comentários — {commentsPost.title}</h2>
+            <header className="shop-modal-header">
+              <h2>Comentários — {activeCommentsPost.title}</h2>
               <button
                 type="button"
                 className="shop-modal-close"
-                onClick={() => setCommentsPost(null)}
                 aria-label="Fechar comentários"
+                onClick={handleCloseCommentsModal}
               >
                 ✕
               </button>
-            </div>
+            </header>
 
-            {commentError && (
-              <div className="form-feedback form-feedback-error">
-                {commentError}
-              </div>
-            )}
+            <div
+              className="post-comments-modern"
+              onErrorCapture={(e) => {
+                const target = e.target as HTMLImageElement | null;
+                if (target && target.tagName === "IMG") {
+                  const commentEl = target.closest("[data-comment-id]") as
+                    | HTMLElement
+                    | null;
+                  const cId = commentEl?.dataset.commentId;
+                  if (cId && !brokenAvatarIds[cId]) {
+                    setBrokenAvatarIds((prev) => ({ ...prev, [cId]: true }));
+                    target.src = DEFAULT_USER_AVATAR;
+                  }
+                }
+              }}
+            >
+              <div className="art-comments-list">
+                {activePostComments.length === 0 ? (
+                  <div className="art-comments-empty">
+                    Ainda não há comentários nesta obra. Seja o primeiro a
+                    compartilhar sua impressão!
+                  </div>
+                ) : (
+                  activePostComments.map((comment) => {
+                    const cid = String(comment.id);
+                    const uid = String(comment.user_id);
+                    const isCurrentUserComment =
+                      Boolean(currentUser?.id) &&
+                      uid === String(currentUser?.id);
+                    const profileMeta = authorsById[uid];
+                    const isCommentAuthorAdmin = isAdminAccount({
+                      userId: uid,
+                      email: isCurrentUserComment ? currentUser?.email : null,
+                    });
 
-            <div className="art-comments-list">
-              {activePostComments.length === 0 ? (
-                <p className="art-comments-empty">
-                  Ainda não há comentários nesta postagem. Seja o primeiro a
-                  comentar!
-                </p>
-              ) : (
-                activePostComments.map((item) => {
-                  const isCurrentUserComment =
-                    Boolean(currentUser?.id) &&
-                    String(item.userId) === String(currentUser?.id);
-                  const profileMeta = authorsById[String(item.userId)];
-                  const canOpenProfile =
-                    Boolean(onOpenUserProfile) && Boolean(item.userId);
+                    const displayName =
+                      (isCurrentUserComment ? currentUser?.name : null) ||
+                      profileMeta?.fullName ||
+                      comment.author_name ||
+                      "Membro";
 
-                  const displayName =
-                    (isCurrentUserComment ? currentUser?.name : null) ||
-                    profileMeta?.fullName ||
-                    item.authorName ||
-                    "Membro";
+                    const displayAvatar = brokenAvatarIds[cid]
+                      ? DEFAULT_USER_AVATAR
+                      : isCurrentUserComment &&
+                        isValidImageSource(currentUser?.avatarUrl)
+                        ? resolveAvatarUrl(
+                            currentUser?.avatarUrl,
+                            profileMeta?.avatarUrl,
+                            comment.author_avatar
+                          )
+                        : resolveAvatarUrl(
+                            profileMeta?.avatarUrl,
+                            comment.author_avatar
+                          );
 
-                  const displayAvatar = resolveAvatarUrl(
-                    isCurrentUserComment ? currentUser?.avatarUrl : null,
-                    profileMeta?.avatarUrl,
-                    item.authorAvatar
-                  );
+                    const displayLevel = profileMeta?.level ?? 0;
+                    const formattedDateTime = formatFullDateAndTime(
+                      comment.created_at
+                    );
+                    const badge = getActiveBadgeForUser(uid, displayLevel);
 
-                  const displayLevel = profileMeta?.level ?? 1;
-                  const badge = getActiveBadgeForUser(
-                    String(item.userId),
-                    displayLevel
-                  );
-
-                  return (
-                    <div key={item.id} className="art-comment-item">
-                      <AvatarWithFrame
-                        src={displayAvatar}
-                        name={displayName}
-                        level={displayLevel}
-                        size="sm"
-                        onClick={
-                          canOpenProfile
-                            ? () => handleSelectAuthorProfile(String(item.userId))
-                            : undefined
+                    return (
+                      <div
+                        key={cid}
+                        data-comment-id={cid}
+                        className={
+                          isCommentAuthorAdmin
+                            ? "art-comment-item admin-comment-item"
+                            : "art-comment-item"
                         }
-                      />
+                      >
+                        <AvatarWithFrame
+                          src={displayAvatar}
+                          name={displayName}
+                          level={displayLevel}
+                          size="sm"
+                          onClick={
+                            onOpenUserProfile
+                              ? () => onOpenUserProfile(uid)
+                              : undefined
+                          }
+                        />
 
-                      <div className="art-comment-body">
-                        <div className="art-comment-meta">
-                          <div className="comment-author-row">
-                            {canOpenProfile ? (
+                        <div className="art-comment-body">
+                          <div className="art-comment-meta">
+                            <div className="comment-author-row">
                               <button
                                 type="button"
-                                className="atelier-comment-author-btn"
-                                onClick={() =>
-                                  handleSelectAuthorProfile(String(item.userId))
-                                }
+                                className="comment-author-btn"
+                                onClick={() => onOpenUserProfile?.(uid)}
                               >
                                 {displayName}
                               </button>
-                            ) : (
-                              <strong>{displayName}</strong>
-                            )}
 
-                            {badge && (
-                              <span
-                                title={`${badge.title} (Nível ${badge.levelRequired})`}
-                                className="comment-badge-pill"
-                                style={{
-                                  backgroundColor: badge.bgTint,
-                                  color: badge.accentColor,
-                                }}
-                              >
-                                <BadgeIcon badgeId={badge.id} size={13} />
-                                <span>{badge.title}</span>
-                              </span>
+                              {isCommentAuthorAdmin && <AdminBadge compact />}
+
+                              {badge && (
+                                <span
+                                  title={`${badge.title} (Nível ${badge.levelRequired})`}
+                                  className="comment-badge-pill"
+                                  style={{
+                                    backgroundColor: badge.bgTint,
+                                    color: badge.accentColor,
+                                  }}
+                                >
+                                  <BadgeIcon badgeId={badge.id} size={13} />
+                                  <span>{badge.title}</span>
+                                </span>
+                              )}
+                            </div>
+
+                            {formattedDateTime && (
+                              <span>{formattedDateTime}</span>
                             )}
                           </div>
 
-                          <span>
-                            {item.createdAt
-                              ? new Date(item.createdAt).toLocaleDateString(
-                                  "pt-BR"
-                                )
-                              : ""}
-                          </span>
+                          <p className="art-comment-text">{comment.content}</p>
                         </div>
 
-                        <p className="art-comment-text">{item.content}</p>
+                        {isCurrentUserComment && (
+                          <button
+                            type="button"
+                            className="art-comment-delete-btn"
+                            disabled={busyCommentId === cid}
+                            onClick={() =>
+                              handleDeleteComment(
+                                String(activeCommentsPost.id),
+                                cid
+                              )
+                            }
+                          >
+                            {busyCommentId === cid ? "Excluindo..." : "Excluir"}
+                          </button>
+                        )}
                       </div>
+                    );
+                  })
+                )}
+              </div>
 
-                      {isCurrentUserComment && (
-                        <button
-                          type="button"
-                          className="art-comment-delete-btn"
-                          onClick={() => handleDeleteComment(item)}
-                        >
-                          Excluir
-                        </button>
-                      )}
-                    </div>
-                  );
-                })
+              {commentError && (
+                <div className="form-feedback form-feedback-error">
+                  {commentError}
+                </div>
+              )}
+
+              {currentUser ? (
+                <form
+                  className="comment-composer-form"
+                  onSubmit={(event) =>
+                    handleCommentSubmit(event, String(activeCommentsPost.id))
+                  }
+                >
+                  <input
+                    type="text"
+                    className="comment-composer-input"
+                    placeholder="Escreva um comentário..."
+                    value={commentDraft}
+                    maxLength={500}
+                    disabled={busyPostId === String(activeCommentsPost.id)}
+                    onChange={(event) => setCommentDraft(event.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="comment-composer-submit"
+                    disabled={
+                      busyPostId === String(activeCommentsPost.id) ||
+                      !commentDraft.trim()
+                    }
+                  >
+                    {busyPostId === String(activeCommentsPost.id)
+                      ? "Enviando..."
+                      : "Comentar"}
+                  </button>
+                </form>
+              ) : (
+                <div className="art-comment-login-prompt">
+                  <span>Faça login para comentar e ganhar EXP.</span>
+                  <button
+                    type="button"
+                    className="switch-to-register-btn"
+                    onClick={onRequireAuth}
+                  >
+                    Entrar para comentar
+                  </button>
+                </div>
               )}
             </div>
-
-            {currentUser ? (
-              <form className="art-comment-form" onSubmit={handleCommentSubmit}>
-                <textarea
-                  rows={3}
-                  placeholder="Escreva seu comentário sobre esta postagem..."
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  disabled={commentSubmitting}
-                />
-                <button
-                  type="submit"
-                  className="primary-submit-btn"
-                  disabled={commentSubmitting}
-                >
-                  {commentSubmitting ? "Enviando..." : "Publicar comentário"}
-                </button>
-              </form>
-            ) : (
-              <div className="art-comment-login-prompt">
-                <p>Para curtir e comentar, é necessário estar registrado.</p>
-                <button
-                  type="button"
-                  className="primary-submit-btn"
-                  onClick={() => {
-                    setCommentsPost(null);
-                    onRequireAuth();
-                  }}
-                >
-                  Entrar ou registrar
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
     </div>
   );
-};
+}
+
+export default AtelierFeed;
