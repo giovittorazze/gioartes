@@ -7,7 +7,6 @@ import {
   getHighestUnlockedBadge,
   getUnlockedBadges,
   getXpProgress,
-  XP_REWARDS,
 } from "../lib/levelSystem";
 import { AvatarWithFrame } from "../components/AvatarWithFrame";
 import { BadgeIcon } from "../components/BadgeIcon";

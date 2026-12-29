@@ -1091,23 +1091,6 @@ export function App() {
   useEffect(() => {
     if (!currentUser || isAdmin) return;
 
-    type RealtimeNotificationPayload = {
-      new?: {
-        id?: string;
-        type?: "artwork" | "atelier";
-        title?: string;
-        message?: string;
-        target_page?: "gallery" | "atelier";
-        art_id?: number | null;
-        post_id?: string | null;
-        created_at?: string;
-      };
-    };
-
-    type RealtimeCommentNotificationPayload = {
-      new?: CommentNotificationRow;
-    };
-
     const channel = supabase.channel(`store-notifs-${currentUser.id}`);
 
     channel.on(
@@ -1172,7 +1155,6 @@ export function App() {
         });
       }
     );
-
 
     channel.subscribe();
 
