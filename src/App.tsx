@@ -1896,32 +1896,71 @@ export function App() {
         </aside>
       </div>
 
-      <footer className="bottom-bar" aria-label="Rodapé">
+      <footer className="bottom-bar">
         <div className="footer-content">
           <div className="footer-brand">
             <strong>Giovanni Vittorazze</strong>
             <span>Mandalas, Desenhos &amp; Móbiles Artesanais</span>
           </div>
 
-          <div className="footer-contact">
+          <div className="footer-center-actions">
+            <span className="footer-contact-label">Contato &amp; Encomendas</span>
             <div className="footer-contact-row">
-              <span>Contato &amp; Encomendas:</span>
               <a
-                href={`https://wa.me/5534998641993?text=${encodeURIComponent(
-                  "Olá Giovanni! Vi seu site de artes e gostaria de falar sobre contato e encomendas."
-                )}`}
+                href="https://instagram.com/gioartes.oficial"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="instagram-btn"
+                aria-label="Abrir perfil no Instagram @gioartes.oficial"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                </svg>
+                <span className="social-btn-text">@gioartes.oficial</span>
+              </a>
+
+              <a
+                href="https://wa.me/5534998641993"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="whatsapp-btn"
-                aria-label="Abrir conversa no WhatsApp com o número (34) 99864-1993"
+                aria-label="Falar pelo WhatsApp (34) 99864-1993"
               >
-                WhatsApp • (34) 99864-1993
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                </svg>
+                <span className="social-btn-text">WhatsApp • (34) 99864-1993</span>
               </a>
             </div>
-            <span>
-              © {new Date().getFullYear()} Giovanni Vittorazze — Todos os direitos
-              reservados
-            </span>
+
+          </div>
+
+          <div className="footer-contact">
+            <p className="footer-copyright">
+              © 2026 Giovanni Vittorazze — Todos os direitos reservados
+            </p>
           </div>
         </div>
       </footer>
@@ -1940,103 +1979,107 @@ export function App() {
         />
       </button>
 
-      {artistInfoOpen && (
-        <div
-          className="shop-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Sobre o artista"
-          onClick={() => setArtistInfoOpen(false)}
-        >
+      {
+        artistInfoOpen && (
           <div
-            className="shop-modal-card floating-artist-modal"
-            onClick={(e) => e.stopPropagation()}
+            className="shop-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sobre o artista"
+            onClick={() => setArtistInfoOpen(false)}
           >
-            <div className="shop-modal-header">
-              <h2>Sobre o artista</h2>
-              <button
-                type="button"
-                className="shop-modal-close"
-                onClick={() => setArtistInfoOpen(false)}
-                aria-label="Fechar apresentação"
-              >
-                ✕
-              </button>
-            </div>
+            <div
+              className="shop-modal-card floating-artist-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shop-modal-header">
+                <h2>Sobre o artista</h2>
+                <button
+                  type="button"
+                  className="shop-modal-close"
+                  onClick={() => setArtistInfoOpen(false)}
+                  aria-label="Fechar apresentação"
+                >
+                  ✕
+                </button>
+              </div>
 
-            <div className="artist-profile">
-              <img
-                src={assetUrl("/giovanni_vittorazze.JPEG")}
-                alt="Giovanni Vittorazze"
-                className="artist-avatar"
-              />
-              <h2 className="artist-name">Giovanni Vittorazze</h2>
-              <p className="artist-bio">
-                “Transformo espiritualidade, cor e intenção em obras únicas —
-                mandalas, desenhos e móbiles criados à mão para harmonizar
-                ambientes e despertar boas energias.”
-              </p>
-
-              <div
-                className="artist-craft-note"
-                role="note"
-                aria-label="Acabamento das obras"
-              >
-                <p>
-                  Todas as obras, mandalas, desenhos e mobiles, são{" "}
-                  <strong>envernizadas</strong>, desenhos acompanham{" "}
-                  <strong>moldura (branca) com vidro</strong>, e as mandalas com{" "}
-                  <strong>triângulo para pendurar na parede</strong>.
+              <div className="artist-profile">
+                <img
+                  src={assetUrl("/giovanni_vittorazze.JPEG")}
+                  alt="Giovanni Vittorazze"
+                  className="artist-avatar"
+                />
+                <h2 className="artist-name">Giovanni Vittorazze</h2>
+                <p className="artist-bio">
+                  “Transformo espiritualidade, cor e intenção em obras únicas —
+                  mandalas, desenhos e móbiles criados à mão para harmonizar
+                  ambientes e despertar boas energias.”
                 </p>
-              </div>
 
-              <div
-                className="artist-shipping-card"
-                role="note"
-                aria-label="Informação de frete"
-              >
-                <span className="artist-shipping-icon" aria-hidden="true">
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-                    <path d="m3.3 7 8.7 5 8.7-5" />
-                    <path d="M12 22V12" />
-                  </svg>
-                </span>
-                <div className="artist-shipping-text">
-                  <span className="artist-shipping-label">Entrega local</span>
-                  <strong>
-                    Frete <u>Grátis</u> para qualquer lugar de <u>Uberaba</u> !
-                  </strong>
+                <div
+                  className="artist-craft-note"
+                  role="note"
+                  aria-label="Acabamento das obras"
+                >
+                  <p>
+                    Todas as obras, mandalas, desenhos e mobiles, são{" "}
+                    <strong>envernizadas</strong>, desenhos acompanham{" "}
+                    <strong>moldura (branca) com vidro</strong>, e as mandalas com{" "}
+                    <strong>triângulo para pendurar na parede</strong>.
+                  </p>
                 </div>
-              </div>
 
-              {renderSidebarReviewsCard()}
+                <div
+                  className="artist-shipping-card"
+                  role="note"
+                  aria-label="Informação de frete"
+                >
+                  <span className="artist-shipping-icon" aria-hidden="true">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                      <path d="m3.3 7 8.7 5 8.7-5" />
+                      <path d="M12 22V12" />
+                    </svg>
+                  </span>
+                  <div className="artist-shipping-text">
+                    <span className="artist-shipping-label">Entrega local</span>
+                    <strong>
+                      Frete <u>Grátis</u> para qualquer lugar de <u>Uberaba</u> !
+                    </strong>
+                  </div>
+                </div>
+
+                {renderSidebarReviewsCard()}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      }
 
-      {!isAdmin && (
-        <UpdatePopupModal
-          isOpen={updatePopupOpen}
-          items={unreadNotifications}
-          isPushEnabled={isPushEnabled}
-          pushStatusMessage={pushStatusMessage}
-          onEnablePush={handleEnablePushNotifications}
-          onDisablePush={handleDisablePushNotifications}
-          onNavigate={handleNavigateNotification}
-          onDismiss={handleDismissNotifications}
-        />
-      )}
+      {
+        !isAdmin && (
+          <UpdatePopupModal
+            isOpen={updatePopupOpen}
+            items={unreadNotifications}
+            isPushEnabled={isPushEnabled}
+            pushStatusMessage={pushStatusMessage}
+            onEnablePush={handleEnablePushNotifications}
+            onDisablePush={handleDisablePushNotifications}
+            onNavigate={handleNavigateNotification}
+            onDismiss={handleDismissNotifications}
+          />
+        )
+      }
 
       <AccountModal
         isOpen={accountModalOpen}
@@ -2092,211 +2135,219 @@ export function App() {
         onClose={() => setAdminNotifyModalOpen(false)}
       />
 
-      {commentsArt && (
-        <div
-          className="shop-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Comentários de ${commentsArt.title}`}
-          onClick={() => setCommentsArt(null)}
-        >
+      {
+        commentsArt && (
           <div
-            className="shop-modal-card comments-modal-extended"
-            onClick={(e) => e.stopPropagation()}
+            className="shop-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Comentários de ${commentsArt.title}`}
+            onClick={() => setCommentsArt(null)}
           >
-            <div className="shop-modal-header">
-              <h2>Comentários — {commentsArt.title}</h2>
-              <button
-                type="button"
-                className="shop-modal-close"
-                onClick={() => setCommentsArt(null)}
-                aria-label="Fechar comentários"
-              >
-                ✕
-              </button>
+            <div
+              className="shop-modal-card comments-modal-extended"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shop-modal-header">
+                <h2>Comentários — {commentsArt.title}</h2>
+                <button
+                  type="button"
+                  className="shop-modal-close"
+                  onClick={() => setCommentsArt(null)}
+                  aria-label="Fechar comentários"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <PostCommentsSection
+                postId={String(commentsArt.id)}
+                currentUserId={currentUser?.id ?? null}
+                currentUserName={currentUser?.fullName ?? null}
+                currentUserAvatar={currentUser?.avatarUrl ?? null}
+                onOpenUserProfile={(uid) => {
+                  setCommentsArt(null);
+                  setVisitedProfileUserId(uid);
+                }}
+                onXpFeedback={handleXpFeedback}
+              />
             </div>
-
-            <PostCommentsSection
-              postId={String(commentsArt.id)}
-              currentUserId={currentUser?.id ?? null}
-              currentUserName={currentUser?.fullName ?? null}
-              currentUserAvatar={currentUser?.avatarUrl ?? null}
-              onOpenUserProfile={(uid) => {
-                setCommentsArt(null);
-                setVisitedProfileUserId(uid);
-              }}
-              onXpFeedback={handleXpFeedback}
-            />
           </div>
-        </div>
-      )}
+        )
+      }
 
-      {visitedProfileUserId && (
-        <div
-          className="shop-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Perfil de usuário"
-          onClick={() => setVisitedProfileUserId(null)}
-        >
+      {
+        visitedProfileUserId && (
           <div
-            className="shop-modal-card visited-profile-modal"
-            onClick={(e) => e.stopPropagation()}
+            className="shop-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Perfil de usuário"
+            onClick={() => setVisitedProfileUserId(null)}
           >
-            <div className="shop-modal-header">
-              <h2>Perfil de usuário</h2>
-              <button
-                type="button"
-                className="shop-modal-close"
-                onClick={() => setVisitedProfileUserId(null)}
-                aria-label="Fechar perfil"
-              >
-                ✕
-              </button>
+            <div
+              className="shop-modal-card visited-profile-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shop-modal-header">
+                <h2>Perfil de usuário</h2>
+                <button
+                  type="button"
+                  className="shop-modal-close"
+                  onClick={() => setVisitedProfileUserId(null)}
+                  aria-label="Fechar perfil"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <VisitedUserProfilePage
+                userId={visitedProfileUserId}
+                fallbackName={
+                  currentUser?.id === visitedProfileUserId
+                    ? currentUser.fullName
+                    : null
+                }
+                fallbackAvatar={
+                  currentUser?.id === visitedProfileUserId
+                    ? currentUser.avatarUrl
+                    : null
+                }
+                fallbackXp={
+                  currentUser?.id === visitedProfileUserId ? userXp : 0
+                }
+              />
             </div>
-
-            <VisitedUserProfilePage
-              userId={visitedProfileUserId}
-              fallbackName={
-                currentUser?.id === visitedProfileUserId
-                  ? currentUser.fullName
-                  : null
-              }
-              fallbackAvatar={
-                currentUser?.id === visitedProfileUserId
-                  ? currentUser.avatarUrl
-                  : null
-              }
-              fallbackXp={
-                currentUser?.id === visitedProfileUserId ? userXp : 0
-              }
-            />
           </div>
-        </div>
-      )}
+        )
+      }
 
-      {reviewsModalArt && (
-        <div
-          className="shop-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Avaliações de ${reviewsModalArt.title}`}
-          onClick={() => setReviewsModalArt(null)}
-        >
+      {
+        reviewsModalArt && (
           <div
-            className="shop-modal-card"
-            onClick={(e) => e.stopPropagation()}
+            className="shop-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Avaliações de ${reviewsModalArt.title}`}
+            onClick={() => setReviewsModalArt(null)}
           >
-            <div className="shop-modal-header">
-              <h2>Avaliações — {reviewsModalArt.title}</h2>
-              <button
-                type="button"
-                className="shop-modal-close"
-                onClick={() => setReviewsModalArt(null)}
-                aria-label="Fechar avaliações da obra"
-              >
-                ✕
-              </button>
+            <div
+              className="shop-modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shop-modal-header">
+                <h2>Avaliações — {reviewsModalArt.title}</h2>
+                <button
+                  type="button"
+                  className="shop-modal-close"
+                  onClick={() => setReviewsModalArt(null)}
+                  aria-label="Fechar avaliações da obra"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <ReviewsSection
+                reviews={reviewsByArtId[String(reviewsModalArt.id)] ?? []}
+                title="Avaliações desta obra"
+                subtitle="Opiniões de compradores verificados."
+                emptyMessage="Esta obra ainda não recebeu avaliações verificadas."
+                compact
+              />
             </div>
-
-            <ReviewsSection
-              reviews={reviewsByArtId[String(reviewsModalArt.id)] ?? []}
-              title="Avaliações desta obra"
-              subtitle="Opiniões de compradores verificados."
-              emptyMessage="Esta obra ainda não recebeu avaliações verificadas."
-              compact
-            />
           </div>
-        </div>
-      )}
+        )
+      }
 
-      {selectedArt && currentMedia && (
-        <div
-          className="lightbox-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Galeria de ${selectedArt.title}`}
-          onClick={closeViewer}
-        >
-          <button
-            type="button"
-            className="lightbox-close"
-            onClick={(e) => {
-              e.stopPropagation();
-              closeViewer();
-            }}
-            aria-label="Fechar visualização"
+      {
+        selectedArt && currentMedia && (
+          <div
+            className="lightbox-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Galeria de ${selectedArt.title}`}
+            onClick={closeViewer}
           >
-            ✕
-          </button>
-
-          {hasMultipleMedia && (
             <button
               type="button"
-              className="lightbox-nav lightbox-prev"
+              className="lightbox-close"
               onClick={(e) => {
                 e.stopPropagation();
-                goPrev();
+                closeViewer();
               }}
-              aria-label="Mídia anterior"
+              aria-label="Fechar visualização"
             >
-              ‹
+              ✕
             </button>
-          )}
 
-          <div
-            className="lightbox-stage"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {currentMedia.type === "video" ? (
-              <video
-                key={currentMedia.src}
-                className="lightbox-media"
-                src={resolveVideoSrc(currentMedia, isMobileViewport)}
-                controls
-                autoPlay
-                playsInline
-              />
-            ) : (
-              <img
-                className="lightbox-media"
-                src={currentMedia.src}
-                alt={`${selectedArt.title} - foto ${mediaIndex + 1}`}
-              />
+            {hasMultipleMedia && (
+              <button
+                type="button"
+                className="lightbox-nav lightbox-prev"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goPrev();
+                }}
+                aria-label="Mídia anterior"
+              >
+                ‹
+              </button>
             )}
-          </div>
 
-          {hasMultipleMedia && (
-            <button
-              type="button"
-              className="lightbox-nav lightbox-next"
-              onClick={(e) => {
-                e.stopPropagation();
-                goNext();
-              }}
-              aria-label="Próxima mídia"
+            <div
+              className="lightbox-stage"
+              onClick={(e) => e.stopPropagation()}
             >
-              ›
-            </button>
-          )}
+              {currentMedia.type === "video" ? (
+                <video
+                  key={currentMedia.src}
+                  className="lightbox-media"
+                  src={resolveVideoSrc(currentMedia, isMobileViewport)}
+                  controls
+                  autoPlay
+                  playsInline
+                />
+              ) : (
+                <img
+                  className="lightbox-media"
+                  src={currentMedia.src}
+                  alt={`${selectedArt.title} - foto ${mediaIndex + 1}`}
+                />
+              )}
+            </div>
 
-          <div className="lightbox-counter">
-            {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
-            {currentMedia.type === "video"
-              ? isMobileViewport && currentMedia.mobileSrc
-                ? " (Vídeo • Celular)"
-                : " (Vídeo)"
-              : ""}
+            {hasMultipleMedia && (
+              <button
+                type="button"
+                className="lightbox-nav lightbox-next"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goNext();
+                }}
+                aria-label="Próxima mídia"
+              >
+                ›
+              </button>
+            )}
+
+            <div className="lightbox-counter">
+              {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
+              {currentMedia.type === "video"
+                ? isMobileViewport && currentMedia.mobileSrc
+                  ? " (Vídeo • Celular)"
+                  : " (Vídeo)"
+                : ""}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      }
 
       <RightXpToast
         toast={rightXpToast}
         onDismiss={() => setRightXpToast(null)}
       />
       <LevelToast feedback={xpToast} onClose={() => setXpToast(null)} />
-    </div>
+    </div >
   );
 }
 
