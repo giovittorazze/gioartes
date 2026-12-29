@@ -62,7 +62,7 @@ export const XP_REWARDS = {
   comment_post: 100,
   reply_comment: 75,
   like_comment: 25,
-  daily_visit: 50,
+  daily_visit: 30,
   create_post: 150,
   likePost: 50,
   commentPost: 100,

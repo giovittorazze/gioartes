@@ -167,7 +167,7 @@ const EXP_GUIDE_ITEMS: Array<{
   },
   {
     title: "Visita diária",
-    xpText: `+${XP_REWARDS.daily_visit} EXP`,
+    xpText: `+30 EXP`,
     description: "EXP obtido pela visita diária no site.",
   },
   {
