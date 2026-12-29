@@ -11,7 +11,7 @@ import {
 import {
   onFriendshipAcceptedBothSides,
   onFriendshipRemovedBothSides,
-} from "../services/friendshipsService";
+} from "../services/friendshipService";
 import { AvatarWithFrame } from "../components/AvatarWithFrame";
 import { BadgeIcon } from "../components/BadgeIcon";
 
