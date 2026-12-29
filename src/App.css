@@ -4027,6 +4027,9 @@ button.finalizar-compra:hover:not(:disabled) {
 
 .coupons-modal-card {
   max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .coupons-promo-banner {
@@ -4068,6 +4071,46 @@ button.finalizar-compra:hover:not(:disabled) {
 .coupons-promo-btn:disabled {
   opacity: 0.65;
   cursor: default;
+}
+
+.coupons-filter-row,
+.coupons-tabs-row,
+.coupons-category-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coupons-filter-btn,
+.coupons-tab-btn,
+.coupons-category-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.coupons-filter-btn:hover,
+.coupons-tab-btn:hover,
+.coupons-category-btn:hover {
+  background-color: #eef3fa;
+  border-color: rgba(212, 175, 55, 0.65);
+  color: var(--brand-violet);
+}
+
+.coupons-filter-btn.active,
+.coupons-tab-btn.active,
+.coupons-category-btn.active {
+  background: linear-gradient(110deg, #1b365d 0%, #274a78 100%);
+  color: #ffffff;
+  border-color: transparent;
 }
 
 .coupons-list {
@@ -4384,6 +4427,85 @@ button.finalizar-compra:hover:not(:disabled) {
     box-shadow: 0 14px 28px rgba(16, 35, 62, 0.42);
   }
 
+  /* Modal Meus Cupons compacto no telemóvel para dar mais visibilidade aos cards */
+  .shop-modal-card.coupons-modal-card,
+  .coupons-modal-card {
+    padding: 14px;
+    gap: 8px;
+    max-height: 92dvh;
+  }
+
+  .coupons-modal-card .shop-modal-header {
+    padding-bottom: 8px;
+  }
+
+  .coupons-modal-card .coupons-promo-banner {
+    padding: 9px 11px;
+    gap: 8px;
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+
+  .coupons-modal-card .coupons-promo-banner strong {
+    font-size: 0.8rem;
+  }
+
+  .coupons-modal-card .coupons-promo-btn {
+    padding: 6px 10px;
+    font-size: 0.72rem;
+  }
+
+  .coupons-modal-card .coupons-filter-row,
+  .coupons-modal-card .coupons-tabs-row,
+  .coupons-modal-card .coupons-category-row,
+  .coupons-modal-card>div:has(> button) {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .coupons-modal-card .coupons-filter-row::-webkit-scrollbar,
+  .coupons-modal-card .coupons-tabs-row::-webkit-scrollbar,
+  .coupons-modal-card .coupons-category-row::-webkit-scrollbar,
+  .coupons-modal-card>div:has(> button)::-webkit-scrollbar {
+    display: none;
+  }
+
+  .coupons-modal-card .coupons-filter-btn,
+  .coupons-modal-card .coupons-tab-btn,
+  .coupons-modal-card .coupons-category-btn,
+  .coupons-modal-card>div:has(> button)>button:not(.shop-modal-close) {
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    min-height: 30px;
+    font-size: 0.72rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    border-radius: 999px;
+  }
+
+  .coupons-modal-card .coupons-list {
+    gap: 8px;
+  }
+
+  .coupons-modal-card .coupon-card {
+    padding: 10px 12px;
+    gap: 8px;
+    border-radius: 13px;
+  }
+
+  .coupons-modal-card .coupon-card-title {
+    font-size: 0.84rem;
+  }
+
+  .coupons-modal-card .coupon-card-desc {
+    font-size: 0.73rem;
+    line-height: 1.32;
+  }
+
   /* Layout seguro e visível do Perfil de usuário em <= 768px */
   .shop-modal-card.visited-profile-modal,
   .modal-card.visited-profile-modal,
@@ -4395,7 +4517,7 @@ button.finalizar-compra:hover:not(:disabled) {
     visibility: visible !important;
   }
 
-  .visited-profile-modal > section {
+  .visited-profile-modal>section {
     display: flex !important;
     flex-direction: column !important;
     width: 100% !important;
@@ -4624,6 +4746,18 @@ button.finalizar-compra:hover:not(:disabled) {
   .coupon-toast-actions {
     justify-content: flex-end;
   }
+
+  .shop-modal-card.coupons-modal-card {
+    padding: 14px;
+    gap: 8px;
+    max-height: 92dvh;
+  }
+
+  .shop-modal-card.coupons-modal-card .coupons-scroll-list {
+    max-height: 58dvh !important;
+    gap: 8px !important;
+  }
+
 }
 
 /* Até 425px: apenas 1 card por linha nas grades */

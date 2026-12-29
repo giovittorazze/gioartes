@@ -94,6 +94,41 @@ async function fetchProfilesMap(
   return map;
 }
 
+async function notifyAddresseeOfFriendRequest(
+  requesterId: string,
+  addresseeId: string,
+  friendshipId: string
+): Promise<void> {
+  try {
+    const profilesMap = await fetchProfilesMap([requesterId]);
+    const requesterName = profilesMap[requesterId]?.fullName || "Um membro";
+
+    await supabase.from("store_notifications").insert({
+      id: `fnotif_${friendshipId}`,
+      type: "atelier",
+      title: `${requesterName} enviou uma solicitação de amizade`,
+      message: `Clique para responder à solicitação de amizade (${friendshipId}).`,
+      target_page: "atelier",
+      art_id: null,
+      post_id: null,
+      created_at: new Date().toISOString(),
+    });
+
+    // Caso exista tabela dedicada friend_notifications no seu banco, tenta inserir sem falhar se não existir
+    await supabase.from("friend_notifications").insert({
+      id: `fnotif_${friendshipId}`,
+      recipient_user_id: addresseeId,
+      requester_id: requesterId,
+      friendship_id: friendshipId,
+      actor_name: requesterName,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    });
+  } catch {
+    // Não bloqueia o envio da solicitação caso a notificação auxiliar falhe
+  }
+}
+
 export async function getFriendshipRelation(
   currentUserId: string | null | undefined,
   targetUserId: string | null | undefined
@@ -131,7 +166,7 @@ export async function getFriendshipRelation(
 export async function sendFriendRequest(
   requesterId: string,
   addresseeId: string
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; friendshipId?: string }> {
   const fromId = String(requesterId ?? "").trim();
   const toId = String(addresseeId ?? "").trim();
 
@@ -141,23 +176,32 @@ export async function sendFriendRequest(
 
   const existing = await getFriendshipRelation(fromId, toId);
   if (existing.state !== "none") {
-    return { ok: true };
+    return {
+      ok: true,
+      friendshipId:
+        "friendshipId" in existing ? existing.friendshipId : undefined,
+    };
   }
 
+  const friendshipId = generateFriendshipId();
+  const now = new Date().toISOString();
+
   const { error } = await supabase.from("friendships").insert({
-    id: generateFriendshipId(),
+    id: friendshipId,
     requester_id: fromId,
     addressee_id: toId,
     status: "pending",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
+    created_at: now,
+    updated_at: now,
   });
 
   if (error) {
     return { ok: false, error: error.message || "Erro ao enviar solicitação." };
   }
 
-  return { ok: true };
+  await notifyAddresseeOfFriendRequest(fromId, toId, friendshipId);
+
+  return { ok: true, friendshipId };
 }
 
 export async function acceptFriendRequest(
@@ -181,6 +225,12 @@ export async function acceptFriendRequest(
     return { ok: false, error: error.message || "Erro ao aceitar amizade." };
   }
 
+  await supabase
+    .from("friend_notifications")
+    .update({ is_read: true })
+    .eq("friendship_id", fid)
+    .eq("recipient_user_id", uid);
+
   return { ok: true };
 }
 
@@ -201,6 +251,12 @@ export async function declineOrRemoveFriendship(
   if (error) {
     return { ok: false, error: error.message || "Erro ao remover amizade." };
   }
+
+  await supabase
+    .from("friend_notifications")
+    .update({ is_read: true })
+    .eq("friendship_id", fid)
+    .eq("recipient_user_id", uid);
 
   return { ok: true };
 }

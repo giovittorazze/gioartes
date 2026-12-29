@@ -95,11 +95,21 @@ interface LikesModalTarget {
 }
 
 type AppNotificationItem = StoreNotificationItem & {
-  source?: "store" | "comment_notification";
+  source?: "store" | "comment_notification" | "friend_request";
   commentNotificationId?: string;
   commentId?: string | null;
   replyId?: string | null;
+  friendshipId?: string;
+  requesterId?: string;
 };
+
+interface FriendRequestRow {
+  id: string;
+  requester_id: string;
+  addressee_id: string;
+  status: "pending" | "accepted";
+  created_at?: string;
+}
 
 const MOBILE_MEDIA_QUERY = "(max-width: 768px)";
 
@@ -734,6 +744,59 @@ function mapCommentNotificationRow(
   };
 }
 
+async function mapPendingFriendRequestsToNotifications(
+  userId: string
+): Promise<AppNotificationItem[]> {
+  const { data, error } = await supabase
+    .from("friendships")
+    .select("id, requester_id, addressee_id, status, created_at")
+    .eq("addressee_id", userId)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  if (error || !Array.isArray(data) || data.length === 0) {
+    return [];
+  }
+
+  const rows = data as FriendRequestRow[];
+  const requesterIds = Array.from(
+    new Set(rows.map((r) => String(r.requester_id)).filter(Boolean))
+  );
+
+  let namesById: Record<string, string> = {};
+  if (requesterIds.length > 0) {
+    const { data: profilesData } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", requesterIds);
+
+    if (Array.isArray(profilesData)) {
+      for (const p of profilesData) {
+        namesById[String(p.id)] =
+          String(p.full_name || "Membro").trim() || "Membro";
+      }
+    }
+  }
+
+  return rows.map((row) => {
+    const reqId = String(row.requester_id);
+    const actorName = namesById[reqId] || "Um membro";
+    return {
+      id: `freq_${String(row.id)}`,
+      type: "atelier",
+      title: `${actorName} enviou uma solicitação de amizade`,
+      message: "Clique para abrir o perfil e aceitar ou recusar.",
+      targetPage: "atelier",
+      artId: null,
+      postId: null,
+      createdAt: row.created_at || new Date().toISOString(),
+      source: "friend_request",
+      friendshipId: String(row.id),
+      requesterId: reqId,
+    };
+  });
+}
+
 export function App() {
   const [adminNotifyModalOpen, setAdminNotifyModalOpen] = useState(false);
   const [adminShippingModalOpen, setAdminShippingModalOpen] = useState(false);
@@ -818,7 +881,7 @@ export function App() {
   const fetchAllUnreadNotifications = async (
     userId: string
   ): Promise<AppNotificationItem[]> => {
-    const [storeList, commentRes] = await Promise.all([
+    const [storeList, commentRes, friendRequestsList] = await Promise.all([
       fetchUnreadStoreNotifications(userId),
       supabase
         .from("comment_notifications")
@@ -828,6 +891,7 @@ export function App() {
         .eq("recipient_user_id", userId)
         .eq("is_read", false)
         .order("created_at", { ascending: false }),
+      mapPendingFriendRequestsToNotifications(userId),
     ]);
 
     const mappedStore: AppNotificationItem[] = storeList.map((n) => ({
@@ -842,8 +906,9 @@ export function App() {
         )
         : [];
 
-    return [...mappedComments, ...mappedStore].sort((a, b) =>
-      String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    return [...friendRequestsList, ...mappedComments, ...mappedStore].sort(
+      (a, b) =>
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
     );
   };
 
@@ -1156,6 +1221,30 @@ export function App() {
       }
     );
 
+    channel.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "friendships",
+        filter: `addressee_id=eq.${currentUser.id}`,
+      },
+      async (payload) => {
+        const eventType = String((payload as { eventType?: string }).eventType || "");
+        const updatedList = await fetchAllUnreadNotifications(currentUser.id);
+        setUnreadNotifications(updatedList);
+
+        if (eventType === "INSERT") {
+          setPushStatusMessage(null);
+          setUpdatePopupOpen(true);
+        }
+
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("gioartes:friendships-updated"));
+        }
+      }
+    );
+
     channel.subscribe();
 
     return () => {
@@ -1331,7 +1420,9 @@ export function App() {
 
   const handleDismissNotifications = async () => {
     setUpdatePopupOpen(false);
-    setUnreadNotifications([]);
+    setUnreadNotifications((prev) =>
+      prev.filter((item) => item.source === "friend_request")
+    );
     if (currentUser) {
       await Promise.all([
         markNotificationsAsSeen(currentUser.id),
@@ -1345,6 +1436,16 @@ export function App() {
   };
 
   const handleNavigateNotification = async (item: AppNotificationItem) => {
+    if (item.source === "friend_request") {
+      setUpdatePopupOpen(false);
+      if (item.requesterId) {
+        setVisitedProfileUserId(String(item.requesterId));
+      } else if (currentUser) {
+        setVisitedProfileUserId(currentUser.id);
+      }
+      return;
+    }
+
     if (item.source === "comment_notification" && item.commentId) {
       setActivePage("atelier");
       setAtelierFocusTarget({
@@ -1374,7 +1475,9 @@ export function App() {
       }
     }
     setUpdatePopupOpen(false);
-    setUnreadNotifications([]);
+    setUnreadNotifications((prev) =>
+      prev.filter((n) => n.id !== item.id)
+    );
     if (currentUser) {
       await markNotificationsAsSeen(currentUser.id);
     }
@@ -2701,6 +2804,7 @@ export function App() {
 
             <VisitedUserProfilePage
               userId={visitedProfileUserId}
+              currentUserId={currentUser?.id ?? null}
               fallbackName={
                 currentUser?.id === visitedProfileUserId
                   ? currentUser.fullName
@@ -2714,6 +2818,7 @@ export function App() {
               fallbackXp={
                 currentUser?.id === visitedProfileUserId ? userXp : 0
               }
+              onOpenUserProfile={(uid) => setVisitedProfileUserId(uid)}
             />
           </div>
         </div>

@@ -509,7 +509,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     return window.localStorage.getItem(getSelectedBadgeStorageKey(userId));
   });
 
-  // Estados do sistema de amizades
   const [relation, setRelation] = useState<FriendshipRelation>({ state: "none" });
   const [friends, setFriends] = useState<FriendCardItem[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<
@@ -721,18 +720,15 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       }
 
       const details: string[] = [];
-      if (perFriendLoss < 0) details.push(`${perFriendLoss} EXP por amizade desfeita`);
+      if (perFriendLoss < 0)
+        details.push(`${perFriendLoss} EXP por amizade desfeita`);
       if (milestoneLoss < 0)
         details.push(
           `${milestoneLoss} EXP (abaixo de ${lostMilestones.join(", ")} amigos)`
         );
 
       if (totalLoss < 0) {
-        triggerXpBubble(
-          totalLoss,
-          `${totalLoss} EXP`,
-          details.join(" · ")
-        );
+        triggerXpBubble(totalLoss, `${totalLoss} EXP`, details.join(" · "));
       }
     },
     [applyXpDeltaToUser, countAcceptedFriendsForUser, triggerXpBubble]
@@ -796,7 +792,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     );
   }, [targetUserId]);
 
-  // Carrega dados do perfil uma vez ao abrir ou trocar de usuário
   useEffect(() => {
     let active = true;
 
@@ -813,9 +808,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
 
         if (data) {
           const row = data as Record<string, unknown>;
-          const xpNum = Number(
-            row.xp ?? (fallbackXp > 0 ? fallbackXp : 0)
-          );
+          const xpNum = Number(row.xp ?? (fallbackXp > 0 ? fallbackXp : 0));
           const resolvedName =
             String(row.full_name || "").trim() ||
             fallbackName?.trim() ||
@@ -1002,11 +995,24 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
     [targetUserId, resolvedViewerId]
   );
 
-  // Verifica amigos apenas uma vez ao montar / mudar o perfil alvo
   useEffect(() => {
     void loadFriendshipsOnce();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetUserId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleFriendshipSync = () => {
+      void loadFriendshipsOnce();
+    };
+    window.addEventListener("gioartes:friendships-updated", handleFriendshipSync);
+    return () => {
+      window.removeEventListener(
+        "gioartes:friendships-updated",
+        handleFriendshipSync
+      );
+    };
+  }, [loadFriendshipsOnce]);
 
   const resolveActiveViewerId = async (): Promise<string | null> => {
     if (currentUserId && String(currentUserId).trim()) {
@@ -1061,13 +1067,15 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       }
 
       const newFriendshipId = generateFriendshipId();
+      const now = new Date().toISOString();
+
       const { error } = await supabase.from("friendships").insert({
         id: newFriendshipId,
         requester_id: activeViewerId,
         addressee_id: targetUserId,
         status: "pending",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        created_at: now,
+        updated_at: now,
       });
 
       if (error) {
@@ -1075,8 +1083,29 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           error.message || "Não foi possível enviar a solicitação."
         );
       } else {
+        const { data: senderProfile } = await supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("id", activeViewerId)
+          .maybeSingle();
+
+        const senderName =
+          String((senderProfile as { full_name?: string } | null)?.full_name || "")
+            .trim() || "Um membro";
+
+        await supabase.from("store_notifications").insert({
+          id: `fnotif_${newFriendshipId}`,
+          type: "atelier",
+          title: `${senderName} enviou uma solicitação de amizade`,
+          message: `Solicitação de amizade (${newFriendshipId}) de ${senderName}.`,
+          target_page: "atelier",
+          art_id: null,
+          post_id: null,
+          created_at: now,
+        });
+
         setRelation({ state: "pending_sent", friendshipId: newFriendshipId });
-        setFriendshipFeedback("Solicitação enviada.");
+        setFriendshipFeedback("Solicitação enviada e notificação disparada.");
       }
     } catch {
       setFriendshipFeedback("Não foi possível enviar a solicitação.");
@@ -1277,7 +1306,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         visibility: "visible",
       }}
     >
-      {/* Balãozinho flutuante de ganho ou perda de EXP */}
       {xpBubble && (
         <div
           key={xpBubble.id}
@@ -1318,7 +1346,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         </div>
       )}
 
-      {/* Cabeçalho com moldura + selo de Administrador + badge em destaque */}
       <div
         className={isAdmin ? "admin-profile-ring" : undefined}
         style={{
@@ -1399,7 +1426,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
               {isAdmin && <AdminProfileBadge />}
             </div>
 
-            {/* Pílula de nível + amigos e ações de amizade */}
             <div
               style={{
                 display: "flex",
@@ -1600,7 +1626,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Quadro ao lado/abaixo para exibir a badge em destaque */}
         <div
           style={{
             flex: "1 1 160px",
@@ -1677,7 +1702,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         </div>
       </div>
 
-      {/* Solicitações de amizade recebidas (quando visualizando o próprio perfil) */}
       {isOwnProfile && incomingRequests.length > 0 && (
         <div
           style={{
@@ -1807,7 +1831,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         </div>
       )}
 
-      {/* Área de Amigos: quantidade + lista com foto, nome completo e clique para visitar perfil */}
       <div style={cardSurfaceStyle}>
         <div
           style={{
@@ -1894,7 +1917,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         )}
       </div>
 
-      {/* Barra de EXP branca preenchida de azul + botão de interrogação para o Guia de EXP */}
       <div
         style={{
           ...cardSurfaceStyle,
@@ -2133,7 +2155,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         )}
       </div>
 
-      {/* Sistema de Badges por Nível */}
       <div style={cardSurfaceStyle}>
         <div
           style={{

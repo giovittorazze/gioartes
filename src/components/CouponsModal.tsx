@@ -198,6 +198,18 @@ function estimateLevelFromXp(xp: number): number {
   return Math.min(15, Math.max(0, Math.floor(safeXp / 1000)));
 }
 
+const couponFilterBtnStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  height: "30px",
+  padding: "0 12px",
+  fontSize: "0.75rem",
+  fontWeight: 700,
+  lineHeight: 1,
+  borderRadius: "999px",
+} as const;
+
 export function CouponsModal({
   isOpen,
   coupons,
@@ -375,7 +387,7 @@ export function CouponsModal({
       onClick={onClose}
     >
       <div
-        className="shop-modal-card"
+        className="shop-modal-card coupons-modal-card"
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: "560px", width: "100%" }}
       >
@@ -463,13 +475,14 @@ export function CouponsModal({
           style={{
             display: "flex",
             gap: "8px",
-            marginBottom: "12px",
+            marginBottom: "10px",
             flexWrap: "wrap",
           }}
         >
           <button
             type="button"
             className={`category-btn ${statusTab === "available" ? "active" : ""}`}
+            style={couponFilterBtnStyle}
             onClick={() => setStatusTab("available")}
           >
             Disponíveis ({availableCount})
@@ -477,6 +490,7 @@ export function CouponsModal({
           <button
             type="button"
             className={`category-btn ${statusTab === "used" ? "active" : ""}`}
+            style={couponFilterBtnStyle}
             onClick={() => setStatusTab("used")}
           >
             Utilizados ({usedCount})
@@ -484,6 +498,7 @@ export function CouponsModal({
           <button
             type="button"
             className={`category-btn ${statusTab === "locked" ? "active" : ""}`}
+            style={couponFilterBtnStyle}
             onClick={() => setStatusTab("locked")}
           >
             Bloqueados ({lockedCoupons.length})
@@ -493,7 +508,7 @@ export function CouponsModal({
         <div
           style={{
             display: "flex",
-            gap: "6px",
+            gap: "8px",
             marginBottom: "14px",
             flexWrap: "wrap",
           }}
@@ -501,6 +516,7 @@ export function CouponsModal({
           <button
             type="button"
             className={`secondary-back-btn ${typeFilter === "all" ? "active" : ""}`}
+            style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("all")}
           >
             Todos
@@ -510,6 +526,7 @@ export function CouponsModal({
             className={`secondary-back-btn ${
               typeFilter === "discount" ? "active" : ""
             }`}
+            style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("discount")}
           >
             Desconto (Mandalas/Desenhos)
@@ -519,6 +536,7 @@ export function CouponsModal({
             className={`secondary-back-btn ${
               typeFilter === "shipping" ? "active" : ""
             }`}
+            style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("shipping")}
           >
             Frete
@@ -536,6 +554,7 @@ export function CouponsModal({
             </div>
           ) : (
             <div
+              className="coupons-scroll-list"
               style={{
                 display: "flex",
                 flexDirection: "column",
@@ -695,6 +714,7 @@ export function CouponsModal({
           </div>
         ) : (
           <div
+            className="coupons-scroll-list"
             style={{
               display: "flex",
               flexDirection: "column",
