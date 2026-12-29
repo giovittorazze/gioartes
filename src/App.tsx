@@ -101,6 +101,7 @@ type AppNotificationItem = StoreNotificationItem & {
   replyId?: string | null;
   friendshipId?: string;
   requesterId?: string;
+  actionLabel?: string;
 };
 
 interface FriendRequestRow {
@@ -179,10 +180,10 @@ function getOrderTotalAmount(order: OrderRecord | undefined): number {
 
   const itemsSum = Array.isArray(order.items)
     ? order.items.reduce(
-      (sum, item) =>
-        sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
-      0
-    )
+        (sum, item) =>
+          sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
+        0
+      )
     : 0;
   const shippingValue = Number(
     (order as unknown as { shippingValue?: number }).shippingValue ?? 0
@@ -785,14 +786,15 @@ async function mapPendingFriendRequestsToNotifications(
       id: `freq_${String(row.id)}`,
       type: "atelier",
       title: `${actorName} enviou uma solicitação de amizade`,
-      message: "Clique para abrir o perfil e aceitar ou recusar.",
-      targetPage: "atelier",
+      message: "Clique para abrir o Perfil de usuário e aceitar ou recusar.",
+      targetPage: "gallery",
       artId: null,
       postId: null,
       createdAt: row.created_at || new Date().toISOString(),
       source: "friend_request",
       friendshipId: String(row.id),
       requesterId: reqId,
+      actionLabel: "Perfil de usuário",
     };
   });
 }
@@ -894,16 +896,29 @@ export function App() {
       mapPendingFriendRequestsToNotifications(userId),
     ]);
 
-    const mappedStore: AppNotificationItem[] = storeList.map((n) => ({
-      ...n,
-      source: "store",
-    }));
+    const friendRequestIds = new Set(
+      friendRequestsList.map((f) => String(f.friendshipId || ""))
+    );
+
+    const mappedStore: AppNotificationItem[] = storeList
+      .filter((n) => {
+        const msg = String(n.message || "");
+        const match = msg.match(/\((fr_[a-zA-Z0-9_-]+)\)/);
+        if (match && friendRequestIds.has(match[1])) {
+          return false;
+        }
+        return true;
+      })
+      .map((n) => ({
+        ...n,
+        source: "store",
+      }));
 
     const mappedComments: AppNotificationItem[] =
       !commentRes.error && Array.isArray(commentRes.data)
         ? (commentRes.data as CommentNotificationRow[]).map(
-          mapCommentNotificationRow
-        )
+            mapCommentNotificationRow
+          )
         : [];
 
     return [...friendRequestsList, ...mappedComments, ...mappedStore].sort(
@@ -911,6 +926,36 @@ export function App() {
         String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
     );
   };
+
+  useEffect(() => {
+    if (!updatePopupOpen || typeof document === "undefined") return;
+
+    const relabelFriendRequestButtons = () => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) return;
+      const buttons = dialog.querySelectorAll("button");
+      buttons.forEach((btn) => {
+        const txt = (btn.textContent || "").trim();
+        if (txt === "Abrir atelier") {
+          const cardText = (
+            btn.parentElement?.parentElement?.textContent || ""
+          ).toLowerCase();
+          if (cardText.includes("solicitação de amizade")) {
+            btn.textContent = "Perfil de usuário";
+          }
+        }
+      });
+    };
+
+    const timer = window.setTimeout(relabelFriendRequestButtons, 0);
+    const observer = new MutationObserver(relabelFriendRequestButtons);
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [updatePopupOpen, unreadNotifications]);
 
   const hasCompletedFirstPurchase = useMemo(
     () => orders.some((order) => isOrderPaid(order)),
@@ -1063,13 +1108,48 @@ export function App() {
   };
 
   useEffect(() => {
+    if (!currentUser || typeof window === "undefined") return;
+    const handleXpChanged = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          userId?: string;
+          xp?: number;
+          level?: number;
+          deltaXp?: number;
+        }>
+      ).detail;
+      if (detail?.userId === currentUser.id && typeof detail.xp === "number") {
+        setUserXp(detail.xp);
+        setUserLevel(
+          typeof detail.level === "number"
+            ? detail.level
+            : Math.max(0, Number(detail.level ?? 0))
+        );
+        if (typeof detail.deltaXp === "number" && detail.deltaXp !== 0) {
+          setRightXpToast({
+            id: `friend_xp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            xpGained: detail.deltaXp,
+            newXp: detail.xp,
+            newLevel: detail.level ?? userLevel,
+            reason: detail.deltaXp > 0 ? "Amizade aceita" : "Amizade desfeita",
+          });
+        }
+      }
+    };
+    window.addEventListener("gioartes:xp-changed", handleXpChanged);
+    return () => {
+      window.removeEventListener("gioartes:xp-changed", handleXpChanged);
+    };
+  }, [currentUser, userLevel]);
+
+  useEffect(() => {
     if (!xpToast) return;
     const timer = window.setTimeout(() => setXpToast(null), 5000);
     return () => window.clearTimeout(timer);
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => { });
+    ensureServiceWorkerRegistration().catch(() => {});
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -1180,6 +1260,9 @@ export function App() {
         }).new;
         if (!row?.id || !row?.title) return;
 
+        const msg = String(row.message || "");
+        if (msg.includes("(fr_")) return;
+
         const newItem: AppNotificationItem = {
           id: row.id,
           type: row.type === "atelier" ? "atelier" : "artwork",
@@ -1230,7 +1313,9 @@ export function App() {
         filter: `addressee_id=eq.${currentUser.id}`,
       },
       async (payload) => {
-        const eventType = String((payload as { eventType?: string }).eventType || "");
+        const eventType = String(
+          (payload as { eventType?: string }).eventType || ""
+        );
         const updatedList = await fetchAllUnreadNotifications(currentUser.id);
         setUnreadNotifications(updatedList);
 
@@ -1259,7 +1344,7 @@ export function App() {
         const sameNameAsCurrentUser =
           currentUser &&
           post.author.trim().toLowerCase() ===
-          currentUser.fullName.trim().toLowerCase();
+            currentUser.fullName.trim().toLowerCase();
         return {
           ...post,
           userId: sameNameAsCurrentUser ? currentUser.id : undefined,
@@ -1455,9 +1540,7 @@ export function App() {
         nonce: Date.now(),
       });
       setUpdatePopupOpen(false);
-      setUnreadNotifications((prev) =>
-        prev.filter((n) => n.id !== item.id)
-      );
+      setUnreadNotifications((prev) => prev.filter((n) => n.id !== item.id));
       if (item.commentNotificationId) {
         await supabase
           .from("comment_notifications")
@@ -1475,9 +1558,7 @@ export function App() {
       }
     }
     setUpdatePopupOpen(false);
-    setUnreadNotifications((prev) =>
-      prev.filter((n) => n.id !== item.id)
-    );
+    setUnreadNotifications((prev) => prev.filter((n) => n.id !== item.id));
     if (currentUser) {
       await markNotificationsAsSeen(currentUser.id);
     }
@@ -1491,9 +1572,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-        (res.ok
-          ? "Notificações ativadas neste aparelho!"
-          : "Não foi possível ativar as notificações.")
+          (res.ok
+            ? "Notificações ativadas neste aparelho!"
+            : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -1511,9 +1592,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-      (res.ok
-        ? "Notificações desativadas neste aparelho."
-        : "Não foi possível desativar as notificações.")
+        (res.ok
+          ? "Notificações desativadas neste aparelho."
+          : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -1548,24 +1629,24 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-        item.artId === art.id
-          ? { ...item, category: art.category, shippingSpec: spec }
-          : item
-      )
+          item.artId === art.id
+            ? { ...item, category: art.category, shippingSpec: spec }
+            : item
+        )
       : [
-        ...cartItems,
-        {
-          artId: art.id,
-          title: art.title,
-          price: art.price,
-          priceValue: art.priceValue,
-          cover: art.cover,
-          measures: art.measures,
-          quantity: 1,
-          category: art.category,
-          shippingSpec: spec,
-        },
-      ];
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+            category: art.category,
+            shippingSpec: spec,
+          },
+        ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -1921,11 +2002,11 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-      id: currentUser.id,
-      name: currentUser.fullName,
-      avatarUrl: currentUser.avatarUrl,
-      xp: userXp,
-    }
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+        xp: userXp,
+      }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -1973,8 +2054,9 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-              }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${
+              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+            }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
@@ -2165,8 +2247,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -2177,8 +2260,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -2253,8 +2337,9 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
-                            }`}
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
+                          }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -2297,8 +2382,9 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
-                                }`}
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -2326,8 +2412,9 @@ export function App() {
                           >
                             <button
                               type="button"
-                              className={`art-like-btn ${isLiked ? "liked" : ""} ${!currentUser ? "guest-lock" : ""
-                                }`}
+                              className={`art-like-btn ${
+                                isLiked ? "liked" : ""
+                              } ${!currentUser ? "guest-lock" : ""}`}
                               onClick={() => handleToggleLike(art.id)}
                               aria-label={
                                 currentUser
