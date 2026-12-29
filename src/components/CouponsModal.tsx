@@ -40,79 +40,79 @@ const FRIEND_COUPON_MILESTONES: Array<{
   description: string;
   howToUnlock: string;
 }> = [
-  {
-    id: "locked_friends_50_shipping",
-    friendsRequired: 50,
-    type: "shipping",
-    amount: 25,
-    title: "Cupom de Frete • 50 Amigos",
-    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 50 amigos.",
-    howToUnlock: "Tenha 50 amigos no site (ganha também +110 EXP).",
-  },
-  {
-    id: "locked_friends_100_discount",
-    friendsRequired: 100,
-    type: "discount",
-    amount: 40,
-    title: "Cupom de Desconto • 100 Amigos",
-    description: "Desconto de R$ 40 desbloqueado ao alcançar 100 amigos.",
-    howToUnlock: "Tenha 100 amigos no site (ganha também +250 EXP).",
-  },
-  {
-    id: "locked_friends_150_discount",
-    friendsRequired: 150,
-    type: "discount",
-    amount: 50,
-    title: "Cupom de Desconto • 150 Amigos",
-    description: "Desconto de R$ 50 desbloqueado ao alcançar 150 amigos.",
-    howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
-  },
-  {
-    id: "locked_friends_150_shipping",
-    friendsRequired: 150,
-    type: "shipping",
-    amount: 25,
-    title: "Cupom de Frete • 150 Amigos",
-    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 150 amigos.",
-    howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
-  },
-  {
-    id: "locked_friends_200_discount",
-    friendsRequired: 200,
-    type: "discount",
-    amount: 60,
-    title: "Cupom de Desconto • 200 Amigos",
-    description: "Desconto de R$ 60 desbloqueado ao alcançar 200 amigos.",
-    howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
-  },
-  {
-    id: "locked_friends_200_shipping",
-    friendsRequired: 200,
-    type: "shipping",
-    amount: 25,
-    title: "Cupom de Frete • 200 Amigos",
-    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 200 amigos.",
-    howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
-  },
-  {
-    id: "locked_friends_300_discount",
-    friendsRequired: 300,
-    type: "discount",
-    amount: 80,
-    title: "Cupom de Desconto • 300 Amigos",
-    description: "Desconto de R$ 80 desbloqueado ao alcançar 300 amigos.",
-    howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
-  },
-  {
-    id: "locked_friends_300_shipping",
-    friendsRequired: 300,
-    type: "shipping",
-    amount: 30,
-    title: "Cupom de Frete • 300 Amigos",
-    description: "Desconto de R$ 30 no frete desbloqueado ao alcançar 300 amigos.",
-    howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
-  },
-];
+    {
+      id: "locked_friends_50_shipping",
+      friendsRequired: 50,
+      type: "shipping",
+      amount: 25,
+      title: "Cupom de Frete • 50 Amigos",
+      description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 50 amigos.",
+      howToUnlock: "Tenha 50 amigos no site (ganha também +110 EXP).",
+    },
+    {
+      id: "locked_friends_100_discount",
+      friendsRequired: 100,
+      type: "discount",
+      amount: 40,
+      title: "Cupom de Desconto • 100 Amigos",
+      description: "Desconto de R$ 40 desbloqueado ao alcançar 100 amigos.",
+      howToUnlock: "Tenha 100 amigos no site (ganha também +250 EXP).",
+    },
+    {
+      id: "locked_friends_150_discount",
+      friendsRequired: 150,
+      type: "discount",
+      amount: 50,
+      title: "Cupom de Desconto • 150 Amigos",
+      description: "Desconto de R$ 50 desbloqueado ao alcançar 150 amigos.",
+      howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
+    },
+    {
+      id: "locked_friends_150_shipping",
+      friendsRequired: 150,
+      type: "shipping",
+      amount: 25,
+      title: "Cupom de Frete • 150 Amigos",
+      description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 150 amigos.",
+      howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
+    },
+    {
+      id: "locked_friends_200_discount",
+      friendsRequired: 200,
+      type: "discount",
+      amount: 60,
+      title: "Cupom de Desconto • 200 Amigos",
+      description: "Desconto de R$ 60 desbloqueado ao alcançar 200 amigos.",
+      howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
+    },
+    {
+      id: "locked_friends_200_shipping",
+      friendsRequired: 200,
+      type: "shipping",
+      amount: 25,
+      title: "Cupom de Frete • 200 Amigos",
+      description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 200 amigos.",
+      howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
+    },
+    {
+      id: "locked_friends_300_discount",
+      friendsRequired: 300,
+      type: "discount",
+      amount: 80,
+      title: "Cupom de Desconto • 300 Amigos",
+      description: "Desconto de R$ 80 desbloqueado ao alcançar 300 amigos.",
+      howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
+    },
+    {
+      id: "locked_friends_300_shipping",
+      friendsRequired: 300,
+      type: "shipping",
+      amount: 30,
+      title: "Cupom de Frete • 300 Amigos",
+      description: "Desconto de R$ 30 no frete desbloqueado ao alcançar 300 amigos.",
+      howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
+    },
+  ];
 
 const LEVEL_COUPON_MILESTONES: Array<{
   id: string;
@@ -123,61 +123,61 @@ const LEVEL_COUPON_MILESTONES: Array<{
   description: string;
   howToUnlock: string;
 }> = [
-  {
-    id: "locked_level_3_shipping",
-    levelRequired: 3,
-    type: "shipping",
-    amount: 15,
-    title: "Cupom de Frete • Nível 3",
-    description: "Desconto de R$ 15 no frete ao atingir o Nível 3 de EXP.",
-    howToUnlock: "Acumule EXP no site até alcançar o Nível 3.",
-  },
-  {
-    id: "locked_level_5_discount",
-    levelRequired: 5,
-    type: "discount",
-    amount: 20,
-    title: "Cupom de Desconto • Nível 5",
-    description: "Desconto de R$ 20 em compras ao atingir o Nível 5 de EXP.",
-    howToUnlock: "Acumule EXP no site até alcançar o Nível 5.",
-  },
-  {
-    id: "locked_level_8_shipping",
-    levelRequired: 8,
-    type: "shipping",
-    amount: 25,
-    title: "Cupom de Frete • Nível 8",
-    description: "Desconto de R$ 25 no frete ao atingir o Nível 8 de EXP.",
-    howToUnlock: "Acumule EXP no site até alcançar o Nível 8.",
-  },
-  {
-    id: "locked_level_10_discount",
-    levelRequired: 10,
-    type: "discount",
-    amount: 35,
-    title: "Cupom de Desconto • Nível 10",
-    description: "Desconto de R$ 35 em compras ao atingir o Nível 10 de EXP.",
-    howToUnlock: "Acumule EXP no site até alcançar o Nível 10.",
-  },
-  {
-    id: "locked_level_12_discount",
-    levelRequired: 12,
-    type: "discount",
-    amount: 50,
-    title: "Cupom de Desconto • Nível 12",
-    description: "Desconto de R$ 50 em compras ao atingir o Nível 12 de EXP.",
-    howToUnlock: "Acumule EXP no site até alcançar o Nível 12.",
-  },
-  {
-    id: "locked_level_15_discount",
-    levelRequired: 15,
-    type: "discount",
-    amount: 75,
-    title: "Cupom de Desconto • Nível 15",
-    description: "Desconto de R$ 75 em compras ao atingir o Nível 15 de EXP.",
-    howToUnlock: "Acumule EXP no site até alcançar o Nível 15.",
-  },
-];
+    {
+      id: "locked_level_3_shipping",
+      levelRequired: 3,
+      type: "shipping",
+      amount: 15,
+      title: "Cupom de Frete • Nível 3",
+      description: "Desconto de R$ 15 no frete ao atingir o Nível 3 de EXP.",
+      howToUnlock: "Acumule EXP no site até alcançar o Nível 3.",
+    },
+    {
+      id: "locked_level_5_discount",
+      levelRequired: 5,
+      type: "discount",
+      amount: 20,
+      title: "Cupom de Desconto • Nível 5",
+      description: "Desconto de R$ 20 em compras ao atingir o Nível 5 de EXP.",
+      howToUnlock: "Acumule EXP no site até alcançar o Nível 5.",
+    },
+    {
+      id: "locked_level_8_shipping",
+      levelRequired: 8,
+      type: "shipping",
+      amount: 25,
+      title: "Cupom de Frete • Nível 8",
+      description: "Desconto de R$ 25 no frete ao atingir o Nível 8 de EXP.",
+      howToUnlock: "Acumule EXP no site até alcançar o Nível 8.",
+    },
+    {
+      id: "locked_level_10_discount",
+      levelRequired: 10,
+      type: "discount",
+      amount: 35,
+      title: "Cupom de Desconto • Nível 10",
+      description: "Desconto de R$ 35 em compras ao atingir o Nível 10 de EXP.",
+      howToUnlock: "Acumule EXP no site até alcançar o Nível 10.",
+    },
+    {
+      id: "locked_level_12_discount",
+      levelRequired: 12,
+      type: "discount",
+      amount: 50,
+      title: "Cupom de Desconto • Nível 12",
+      description: "Desconto de R$ 50 em compras ao atingir o Nível 12 de EXP.",
+      howToUnlock: "Acumule EXP no site até alcançar o Nível 12.",
+    },
+    {
+      id: "locked_level_15_discount",
+      levelRequired: 15,
+      type: "discount",
+      amount: 75,
+      title: "Cupom de Desconto • Nível 15",
+      description: "Desconto de R$ 75 em compras ao atingir o Nível 15 de EXP.",
+      howToUnlock: "Acumule EXP no site até alcançar o Nível 15.",
+    },
+  ];
 
 function formatCurrency(value: number): string {
   return value.toLocaleString("pt-BR", {
@@ -249,6 +249,7 @@ export function CouponsModal({
     const safeFriends = Math.max(0, Number(userFriendsCount || 0));
     const list: LockedCouponRequirement[] = [];
 
+    // 1. Cupom do Instagram se ainda não adquirido
     if (!hasInstagramCoupon) {
       list.push({
         id: "locked_instagram_follow",
@@ -266,18 +267,23 @@ export function CouponsModal({
       });
     }
 
+    // 2. Cupons de amizade ainda não adquiridos
     for (const milestone of FRIEND_COUPON_MILESTONES) {
-      const alreadyOwned = coupons.some(
-        (c) =>
-          c.type === milestone.type &&
-          Number(c.amount) === milestone.amount &&
+      const alreadyOwned = coupons.some((c) => {
+        const sameTypeAndAmount =
+          c.type === milestone.type && Number(c.amount) === milestone.amount;
+        const mentionsMilestone =
           String(c.title || "")
             .toLowerCase()
-            .includes(`${milestone.friendsRequired} amigos`)
-      );
+            .includes(`${milestone.friendsRequired} amigos`) ||
+          String(c.description || "")
+            .toLowerCase()
+            .includes(`${milestone.friendsRequired} amigos`);
+        return sameTypeAndAmount || mentionsMilestone;
+      });
 
-      if (!alreadyOwned && safeFriends < milestone.friendsRequired) {
-        const remaining = milestone.friendsRequired - safeFriends;
+      if (!alreadyOwned) {
+        const remaining = Math.max(0, milestone.friendsRequired - safeFriends);
         const pct = Math.min(
           100,
           Math.max(0, Math.round((safeFriends / milestone.friendsRequired) * 100))
@@ -291,24 +297,33 @@ export function CouponsModal({
           amount: milestone.amount,
           howToUnlock: milestone.howToUnlock,
           progressLabel: `${safeFriends}/${milestone.friendsRequired} amigos (${pct}%)`,
-          remainingLabel: `Faltam ${remaining} ${
-            remaining === 1 ? "amigo" : "amigos"
-          }`,
+          remainingLabel:
+            remaining === 0
+              ? "Meta atingida"
+              : `Faltam ${remaining} ${remaining === 1 ? "amigo" : "amigos"}`,
           progressPercent: pct,
         });
       }
     }
 
+    // 3. Cupons de nível ainda não adquiridos
     for (const milestone of LEVEL_COUPON_MILESTONES) {
-      const alreadyOwned = coupons.some(
-        (c) =>
-          c.type === milestone.type &&
-          Number(c.amount) === milestone.amount &&
-          Number(c.minLevel || 0) >= milestone.levelRequired
-      );
+      const alreadyOwned = coupons.some((c) => {
+        const sameTypeAndAmount =
+          c.type === milestone.type && Number(c.amount) === milestone.amount;
+        const mentionsLevel =
+          Number(c.minLevel || 0) === milestone.levelRequired ||
+          String(c.title || "")
+            .toLowerCase()
+            .includes(`nível ${milestone.levelRequired}`);
+        return sameTypeAndAmount && mentionsLevel;
+      });
 
-      if (!alreadyOwned && effectiveLevel < milestone.levelRequired) {
-        const remainingLevels = milestone.levelRequired - effectiveLevel;
+      if (!alreadyOwned) {
+        const remainingLevels = Math.max(
+          0,
+          milestone.levelRequired - effectiveLevel
+        );
         const pct = Math.min(
           100,
           Math.max(0, Math.round((effectiveLevel / milestone.levelRequired) * 100))
@@ -322,9 +337,11 @@ export function CouponsModal({
           amount: milestone.amount,
           howToUnlock: milestone.howToUnlock,
           progressLabel: `Nível ${effectiveLevel}/${milestone.levelRequired} (${pct}%)`,
-          remainingLabel: `Faltam ${remainingLevels} ${
-            remainingLevels === 1 ? "nível" : "níveis"
-          } de EXP`,
+          remainingLabel:
+            remainingLevels === 0
+              ? "Nível atingido"
+              : `Faltam ${remainingLevels} ${remainingLevels === 1 ? "nível" : "níveis"
+              } de EXP`,
           progressPercent: pct,
         });
       }
@@ -523,9 +540,8 @@ export function CouponsModal({
           </button>
           <button
             type="button"
-            className={`secondary-back-btn ${
-              typeFilter === "discount" ? "active" : ""
-            }`}
+            className={`secondary-back-btn ${typeFilter === "discount" ? "active" : ""
+              }`}
             style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("discount")}
           >
@@ -533,9 +549,8 @@ export function CouponsModal({
           </button>
           <button
             type="button"
-            className={`secondary-back-btn ${
-              typeFilter === "shipping" ? "active" : ""
-            }`}
+            className={`secondary-back-btn ${typeFilter === "shipping" ? "active" : ""
+              }`}
             style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("shipping")}
           >

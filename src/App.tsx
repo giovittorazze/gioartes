@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { AccountModal } from "./components/AccountModal";
 import { AdminNotifyModal } from "./components/AdminNotifyModal";
@@ -31,7 +31,6 @@ import { resolveArtShippingSpec } from "./services/correiosShipping";
 import {
   calculateAppliedCoupons,
   consumeCouponsForOrder,
-  fetchUserCoupons,
   grantInstagramFollowCoupon,
   grantLevelCouponsUpTo,
   grantWelcomeSignupCoupon,
@@ -826,6 +825,7 @@ export function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [userCoupons, setUserCoupons] = useState<UserCoupon[]>([]);
+  const [acceptedFriendsCount, setAcceptedFriendsCount] = useState<number>(0);
   const [selectedDiscountCouponId, setSelectedDiscountCouponId] =
     useState<string>("");
   const [selectedShippingCouponId, setSelectedShippingCouponId] =
@@ -879,6 +879,26 @@ export function App() {
   const [cartModalOpen, setCartModalOpen] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
+
+  const refreshAcceptedFriendsCount = useCallback(async (userId: string) => {
+    const cleanId = String(userId || "").trim();
+    if (!cleanId) {
+      setAcceptedFriendsCount(0);
+      return;
+    }
+
+    try {
+      const { data } = await supabase
+        .from("friendships")
+        .select("id")
+        .eq("status", "accepted")
+        .or(`requester_id.eq.${cleanId},addressee_id.eq.${cleanId}`);
+
+      setAcceptedFriendsCount(Array.isArray(data) ? data.length : 0);
+    } catch {
+      // mantém contagem atual em caso de falha transitória
+    }
+  }, []);
 
   const fetchAllUnreadNotifications = async (
     userId: string
@@ -1180,9 +1200,6 @@ export function App() {
       const loadedOrders = loadedUser
         ? await db.getOrdersByUser(loadedUser.id)
         : [];
-      const loadedCoupons = loadedUser
-        ? await fetchUserCoupons(loadedUser.id)
-        : [];
       const loadedAdminOrders = db.isAdminLoggedIn()
         ? await db.getAllPaidOrdersWithUsers()
         : [];
@@ -1221,7 +1238,6 @@ export function App() {
       setCurrentUser(loadedUser);
       setCartItems(loadedCart);
       setOrders(loadedOrders);
-      setUserCoupons(loadedCoupons);
       setPaidEntriesForAdmin(loadedAdminOrders);
       applyEngagementState(engagement);
       setStoreReviews(loadedReviews);
@@ -1231,6 +1247,7 @@ export function App() {
           fetchAllUnreadNotifications(loadedUser.id),
           isPushSubscribedOnDevice(),
           fetchMyLevelProfile(loadedUser.id),
+          refreshAcceptedFriendsCount(loadedUser.id),
         ]);
         if (!active) return;
         setUnreadNotifications(unread);
@@ -1240,6 +1257,7 @@ export function App() {
           setUpdatePopupOpen(true);
         }
       } else {
+        setAcceptedFriendsCount(0);
         const subscribed = await isPushSubscribedOnDevice();
         if (active) setIsPushEnabled(subscribed);
       }
@@ -1248,7 +1266,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshAcceptedFriendsCount]);
 
   useEffect(() => {
     if (!currentUser || isAdmin || typeof window === "undefined") return;
@@ -1257,6 +1275,7 @@ export function App() {
       void fetchAllUnreadNotifications(currentUser.id).then((updatedList) => {
         setUnreadNotifications(updatedList);
       });
+      void refreshAcceptedFriendsCount(currentUser.id);
     };
 
     window.addEventListener("gioartes:friend-request-sent", refreshFriendNotifs);
@@ -1272,7 +1291,7 @@ export function App() {
         refreshFriendNotifs
       );
     };
-  }, [currentUser, isAdmin]);
+  }, [currentUser, isAdmin, refreshAcceptedFriendsCount]);
 
   useEffect(() => {
     if (!currentUser || isAdmin) return;
@@ -1357,7 +1376,10 @@ export function App() {
         const eventType = String(
           (payload as { eventType?: string }).eventType || ""
         );
-        const updatedList = await fetchAllUnreadNotifications(currentUser.id);
+        const [updatedList] = await Promise.all([
+          fetchAllUnreadNotifications(currentUser.id),
+          refreshAcceptedFriendsCount(currentUser.id),
+        ]);
         setUnreadNotifications(updatedList);
 
         if (eventType === "INSERT") {
@@ -1371,12 +1393,28 @@ export function App() {
       }
     );
 
+    channel.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "friendships",
+        filter: `requester_id=eq.${currentUser.id}`,
+      },
+      async () => {
+        await refreshAcceptedFriendsCount(currentUser.id);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("gioartes:friendships-updated"));
+        }
+      }
+    );
+
     channel.subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [currentUser, isAdmin]);
+  }, [currentUser, isAdmin, refreshAcceptedFriendsCount]);
 
   const atelierPostsWithAuthor = useMemo<AtelierPostWithAuthor[]>(
     () =>
@@ -1892,6 +1930,7 @@ export function App() {
       setCartItems([]);
       setOrders([]);
       setUserCoupons([]);
+      setAcceptedFriendsCount(0);
       setSelectedDiscountCouponId("");
       setSelectedShippingCouponId("");
       setCouponToastQueue([]);
@@ -1917,6 +1956,7 @@ export function App() {
           fetchAllUnreadNotifications(res.user.id),
           isPushSubscribedOnDevice(),
           fetchMyLevelProfile(res.user.id),
+          refreshAcceptedFriendsCount(res.user.id),
         ]);
       setCartItems(userCart);
       setOrders(userOrders);
@@ -1945,6 +1985,7 @@ export function App() {
           isPushSubscribedOnDevice(),
           grantWelcomeSignupCoupon(res.user.id),
           fetchMyLevelProfile(res.user.id),
+          refreshAcceptedFriendsCount(res.user.id),
         ]);
       setCartItems(userCart);
       setOrders(userOrders);
@@ -1982,6 +2023,7 @@ export function App() {
     setCartItems([]);
     setOrders([]);
     setUserCoupons([]);
+    setAcceptedFriendsCount(0);
     setSelectedDiscountCouponId("");
     setSelectedShippingCouponId("");
     setCouponToastQueue([]);
@@ -2816,6 +2858,9 @@ export function App() {
         coupons={userCoupons}
         canClaimInstagramCoupon={Boolean(currentUser)}
         claimingInstagramCoupon={claimingInstagramCoupon}
+        userFriendsCount={acceptedFriendsCount}
+        userXp={userXp}
+        userLevel={userLevel}
         onClaimInstagramCoupon={handleClaimInstagramCoupon}
         onRequireLogin={() => {
           setCouponsModalOpen(false);
