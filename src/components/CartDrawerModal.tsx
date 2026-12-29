@@ -7,7 +7,6 @@ import {
   formatCep,
   isUberabaCep,
   normalizeCep,
-  type ShippingQuoteOption,
 } from "../services/correiosShipping";
 import { calculateAppliedCoupons } from "../services/couponsService";
 import type {
@@ -16,10 +15,13 @@ import type {
   OrderRecord,
   PaymentMethod,
   ShippingOption,
+  ShippingQuoteOption,
   UserAccount,
   UserCoupon,
 } from "../types/shop";
 import CreditCardForm from "./CreditCardForm";
+
+export type { ShippingQuoteOption };
 
 export interface CheckoutShippingSelection {
   shippingOption: ShippingOption;
