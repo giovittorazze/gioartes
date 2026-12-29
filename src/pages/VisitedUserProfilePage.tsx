@@ -893,9 +893,14 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       void reloadProfileData();
     };
     window.addEventListener("gioartes:friendships-updated", handleFriendshipSync);
+    window.addEventListener("gioartes:friend-request-sent", handleFriendshipSync);
     return () => {
       window.removeEventListener(
         "gioartes:friendships-updated",
+        handleFriendshipSync
+      );
+      window.removeEventListener(
+        "gioartes:friend-request-sent",
         handleFriendshipSync
       );
     };
@@ -977,6 +982,18 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           addresseeId: targetUserId,
         });
         setFriendshipFeedback("Solicitação de amizade enviada.");
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("gioartes:friend-request-sent", {
+              detail: {
+                friendshipId: newFriendshipId,
+                requesterId: activeViewerId,
+                addresseeId: targetUserId,
+              },
+            })
+          );
+          window.dispatchEvent(new CustomEvent("gioartes:friendships-updated"));
+        }
       }
     } catch {
       setFriendshipFeedback("Não foi possível enviar a solicitação.");
@@ -1035,6 +1052,9 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
 
       await reloadProfileData();
       await loadFriendshipsOnce(activeViewerId);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("gioartes:friendships-updated"));
+      }
     } catch {
       setFriendshipFeedback("Não foi possível aceitar.");
     } finally {
@@ -1089,6 +1109,9 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       if (msg) setFriendshipFeedback(msg);
       await reloadProfileData();
       await loadFriendshipsOnce(activeViewerId);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("gioartes:friendships-updated"));
+      }
     } catch {
       setFriendshipFeedback("Não foi possível atualizar.");
     } finally {

@@ -180,10 +180,10 @@ function getOrderTotalAmount(order: OrderRecord | undefined): number {
 
   const itemsSum = Array.isArray(order.items)
     ? order.items.reduce(
-      (sum, item) =>
-        sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
-      0
-    )
+        (sum, item) =>
+          sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
+        0
+      )
     : 0;
   const shippingValue = Number(
     (order as unknown as { shippingValue?: number }).shippingValue ?? 0
@@ -917,8 +917,8 @@ export function App() {
     const mappedComments: AppNotificationItem[] =
       !commentRes.error && Array.isArray(commentRes.data)
         ? (commentRes.data as CommentNotificationRow[]).map(
-          mapCommentNotificationRow
-        )
+            mapCommentNotificationRow
+          )
         : [];
 
     return [...friendRequestsList, ...mappedComments, ...mappedStore].sort(
@@ -1108,6 +1108,23 @@ export function App() {
   };
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleExternalLevelToast = (event: Event) => {
+      const detail = (event as CustomEvent<AwardXpFeedback | null>).detail;
+      if (detail?.awarded && Number(detail.xpAdded ?? 0) > 0) {
+        setXpToast(detail);
+      }
+    };
+    window.addEventListener("gioartes:level-toast", handleExternalLevelToast);
+    return () => {
+      window.removeEventListener(
+        "gioartes:level-toast",
+        handleExternalLevelToast
+      );
+    };
+  }, []);
+
+  useEffect(() => {
     if (!currentUser || typeof window === "undefined") return;
     const handleXpChanged = (event: Event) => {
       const detail = (
@@ -1149,7 +1166,7 @@ export function App() {
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => { });
+    ensureServiceWorkerRegistration().catch(() => {});
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -1232,6 +1249,30 @@ export function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser || isAdmin || typeof window === "undefined") return;
+
+    const refreshFriendNotifs = () => {
+      void fetchAllUnreadNotifications(currentUser.id).then((updatedList) => {
+        setUnreadNotifications(updatedList);
+      });
+    };
+
+    window.addEventListener("gioartes:friend-request-sent", refreshFriendNotifs);
+    window.addEventListener("gioartes:friendships-updated", refreshFriendNotifs);
+
+    return () => {
+      window.removeEventListener(
+        "gioartes:friend-request-sent",
+        refreshFriendNotifs
+      );
+      window.removeEventListener(
+        "gioartes:friendships-updated",
+        refreshFriendNotifs
+      );
+    };
+  }, [currentUser, isAdmin]);
 
   useEffect(() => {
     if (!currentUser || isAdmin) return;
@@ -1337,21 +1378,6 @@ export function App() {
     };
   }, [currentUser, isAdmin]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleExternalLevelToast = (event: Event) => {
-      const detail = (event as CustomEvent<AwardXpFeedback | null>).detail;
-      if (detail?.awarded && Number(detail.xpAdded ?? 0) > 0) {
-        setXpToast(detail);
-      }
-    };
-    window.addEventListener("gioartes:level-toast", handleExternalLevelToast);
-    return () => {
-      window.removeEventListener("gioartes:level-toast", handleExternalLevelToast);
-    };
-  }, []);
-
-
   const atelierPostsWithAuthor = useMemo<AtelierPostWithAuthor[]>(
     () =>
       initialAtelierPosts.map((post) => {
@@ -1359,7 +1385,7 @@ export function App() {
         const sameNameAsCurrentUser =
           currentUser &&
           post.author.trim().toLowerCase() ===
-          currentUser.fullName.trim().toLowerCase();
+            currentUser.fullName.trim().toLowerCase();
         return {
           ...post,
           userId: sameNameAsCurrentUser ? currentUser.id : undefined,
@@ -1587,9 +1613,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-        (res.ok
-          ? "Notificações ativadas neste aparelho!"
-          : "Não foi possível ativar as notificações.")
+          (res.ok
+            ? "Notificações ativadas neste aparelho!"
+            : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -1607,9 +1633,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-      (res.ok
-        ? "Notificações desativadas neste aparelho."
-        : "Não foi possível desativar as notificações.")
+        (res.ok
+          ? "Notificações desativadas neste aparelho."
+          : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -1644,24 +1670,24 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-        item.artId === art.id
-          ? { ...item, category: art.category, shippingSpec: spec }
-          : item
-      )
+          item.artId === art.id
+            ? { ...item, category: art.category, shippingSpec: spec }
+            : item
+        )
       : [
-        ...cartItems,
-        {
-          artId: art.id,
-          title: art.title,
-          price: art.price,
-          priceValue: art.priceValue,
-          cover: art.cover,
-          measures: art.measures,
-          quantity: 1,
-          category: art.category,
-          shippingSpec: spec,
-        },
-      ];
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+            category: art.category,
+            shippingSpec: spec,
+          },
+        ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -2017,11 +2043,11 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-      id: currentUser.id,
-      name: currentUser.fullName,
-      avatarUrl: currentUser.avatarUrl,
-      xp: userXp,
-    }
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+        xp: userXp,
+      }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -2069,8 +2095,9 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-              }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${
+              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+            }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
@@ -2261,8 +2288,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -2273,8 +2301,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -2349,8 +2378,9 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
-                            }`}
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
+                          }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -2393,8 +2423,9 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
-                                }`}
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -2422,8 +2453,9 @@ export function App() {
                           >
                             <button
                               type="button"
-                              className={`art-like-btn ${isLiked ? "liked" : ""
-                                } ${!currentUser ? "guest-lock" : ""}`}
+                              className={`art-like-btn ${
+                                isLiked ? "liked" : ""
+                              } ${!currentUser ? "guest-lock" : ""}`}
                               onClick={() => handleToggleLike(art.id)}
                               aria-label={
                                 currentUser

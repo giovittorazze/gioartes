@@ -15,22 +15,22 @@ export const FRIEND_MILESTONE_RULES: FriendMilestoneRule[] = [
   { count: 10, bonusXp: 15, rewards: [] },
   { count: 20, bonusXp: 35, rewards: [] },
   { count: 30, bonusXp: 60, rewards: [] },
-  { count: 50, bonusXp: 110, rewards: ["Cupom de frete R$ 25"] },
-  { count: 100, bonusXp: 250, rewards: ["Cupom de desconto R$ 40"] },
+  { count: 50, bonusXp: 110, rewards: ["Cupom de frete R\$ 25"] },
+  { count: 100, bonusXp: 250, rewards: ["Cupom de desconto R\$ 40"] },
   {
     count: 150,
     bonusXp: 380,
-    rewards: ["Cupom de desconto R$ 50", "Cupom de frete R$ 25"],
+    rewards: ["Cupom de desconto R\$ 50", "Cupom de frete R\$ 25"],
   },
   {
     count: 200,
     bonusXp: 700,
-    rewards: ["Cupom de desconto R$ 60", "Cupom de frete R$ 25"],
+    rewards: ["Cupom de desconto R\$ 60", "Cupom de frete R\$ 25"],
   },
   {
     count: 300,
     bonusXp: 1100,
-    rewards: ["Cupom de desconto R$ 80", "Cupom de frete R$ 30"],
+    rewards: ["Cupom de desconto R\$ 80", "Cupom de frete R\$ 30"],
   },
 ];
 
