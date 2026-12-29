@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   INSTAGRAM_FOLLOW_COUPON_AMOUNT,
   INSTAGRAM_FOLLOW_SOURCE_KEY,
@@ -360,17 +360,32 @@ function estimateLevelFromXp(xp: number): number {
   return Math.min(15, Math.max(0, Math.floor(safeXp / 1000)));
 }
 
-const couponFilterBtnStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  height: "30px",
-  padding: "0 12px",
-  fontSize: "0.75rem",
-  fontWeight: 700,
-  lineHeight: 1,
-  borderRadius: "999px",
-} as const;
+function useIsMobileScreen(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return false;
+    }
+    return window.matchMedia("(max-width: 640px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(max-width: 640px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", update);
+      return () => mq.removeEventListener("change", update);
+    }
+    mq.addListener(update);
+    return () => mq.removeListener(update);
+  }, []);
+
+  return isMobile;
+}
 
 export function CouponsModal({
   isOpen,
@@ -384,11 +399,30 @@ export function CouponsModal({
   onRequireLogin,
   onClose,
 }: CouponsModalProps) {
+  const isMobile = useIsMobileScreen();
   const [statusTab, setStatusTab] = useState<"available" | "used" | "locked">(
     "available"
   );
   const [typeFilter, setTypeFilter] = useState<"all" | "discount" | "shipping">(
     "all"
+  );
+
+  const couponFilterBtnStyle = useMemo(
+    () =>
+      ({
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        height: isMobile ? "26px" : "30px",
+        padding: isMobile ? "0 8px" : "0 12px",
+        fontSize: isMobile ? "0.66rem" : "0.75rem",
+        fontWeight: 700,
+        lineHeight: 1,
+        borderRadius: "999px",
+        whiteSpace: "nowrap" as const,
+        flexShrink: 0,
+      }) as const,
+    [isMobile]
   );
 
   const hasInstagramCoupon = useMemo(
@@ -411,7 +445,6 @@ export function CouponsModal({
     const safeFriends = Math.max(0, Number(userFriendsCount || 0));
     const list: LockedCouponRequirement[] = [];
 
-    // 1. Cupom do Instagram se ainda não adquirido
     if (!hasInstagramCoupon) {
       list.push({
         id: "locked_instagram_follow",
@@ -429,7 +462,6 @@ export function CouponsModal({
       });
     }
 
-    // 2. Cupons de amizade ainda não adquiridos
     for (const milestone of FRIEND_COUPON_MILESTONES) {
       const alreadyOwned = coupons.some((c) => {
         const sameTypeAndAmount =
@@ -468,7 +500,6 @@ export function CouponsModal({
       }
     }
 
-    // 3. Cupons de nível ainda não adquiridos
     for (const milestone of LEVEL_COUPON_MILESTONES) {
       const alreadyOwned = coupons.some((c) => {
         const sameTypeAndAmount =
@@ -569,7 +600,11 @@ export function CouponsModal({
       <div
         className="shop-modal-card coupons-modal-card"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: "560px", width: "100%" }}
+        style={{
+          maxWidth: "560px",
+          width: "100%",
+          padding: isMobile ? "14px 12px" : undefined,
+        }}
       >
         <div className="shop-modal-header">
           <div>
@@ -577,7 +612,7 @@ export function CouponsModal({
             <p
               style={{
                 margin: "2px 0 0",
-                fontSize: "0.82rem",
+                fontSize: isMobile ? "0.74rem" : "0.82rem",
                 color: "#64748b",
               }}
             >
@@ -600,21 +635,31 @@ export function CouponsModal({
             border: "1.5px solid #f59e0b",
             background: "linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)",
             borderRadius: "14px",
-            padding: "12px 14px",
-            marginBottom: "14px",
+            padding: isMobile ? "10px 12px" : "12px 14px",
+            marginBottom: "12px",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            gap: "12px",
+            gap: "10px",
             flexWrap: "wrap",
           }}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-            <strong style={{ fontSize: "0.92rem", color: "#451a03" }}>
+            <strong
+              style={{
+                fontSize: isMobile ? "0.84rem" : "0.92rem",
+                color: "#451a03",
+              }}
+            >
               Cupom Instagram @gioartes.oficial •{" "}
               {formatCurrency(INSTAGRAM_FOLLOW_COUPON_AMOUNT)}
             </strong>
-            <span style={{ fontSize: "0.78rem", color: "#78350f" }}>
+            <span
+              style={{
+                fontSize: isMobile ? "0.72rem" : "0.78rem",
+                color: "#78350f",
+              }}
+            >
               Ao clicar em Abrir Instagram, o cupom único por conta é resgatado
               automaticamente para mandalas e desenhos.
             </span>
@@ -630,8 +675,8 @@ export function CouponsModal({
                   color: "#475569",
                   border: "1px solid #cbd5e1",
                   borderRadius: "999px",
-                  padding: "8px 14px",
-                  fontSize: "0.82rem",
+                  padding: isMobile ? "6px 12px" : "8px 14px",
+                  fontSize: isMobile ? "0.74rem" : "0.82rem",
                   fontWeight: 700,
                   cursor: "default",
                 }}
@@ -654,9 +699,11 @@ export function CouponsModal({
         <div
           style={{
             display: "flex",
-            gap: "8px",
+            gap: isMobile ? "5px" : "8px",
             marginBottom: "10px",
-            flexWrap: "wrap",
+            flexWrap: "nowrap",
+            overflowX: "auto",
+            paddingBottom: "2px",
           }}
         >
           <button
@@ -688,9 +735,11 @@ export function CouponsModal({
         <div
           style={{
             display: "flex",
-            gap: "8px",
+            gap: isMobile ? "5px" : "8px",
             marginBottom: "14px",
-            flexWrap: "wrap",
+            flexWrap: "nowrap",
+            overflowX: "auto",
+            paddingBottom: "2px",
           }}
         >
           <button
@@ -709,7 +758,7 @@ export function CouponsModal({
             style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("discount")}
           >
-            Desconto (Mandalas/Desenhos)
+            {isMobile ? "Desconto" : "Desconto (Mandalas/Desenhos)"}
           </button>
           <button
             type="button"
@@ -753,11 +802,11 @@ export function CouponsModal({
                       border: "1px solid #e2e8f0",
                       background: "#f8fafc",
                       borderRadius: "14px",
-                      padding: "12px 14px",
+                      padding: isMobile ? "10px 12px" : "12px 14px",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "flex-start",
-                      gap: "12px",
+                      gap: "10px",
                     }}
                   >
                     <div
@@ -766,19 +815,20 @@ export function CouponsModal({
                         flexDirection: "column",
                         gap: "4px",
                         flex: 1,
+                        minWidth: 0,
                       }}
                     >
                       <div
                         style={{
                           display: "flex",
                           alignItems: "center",
-                          gap: "8px",
+                          gap: "6px",
                           flexWrap: "wrap",
                         }}
                       >
                         <span
                           style={{
-                            fontSize: "0.7rem",
+                            fontSize: "0.68rem",
                             fontWeight: 800,
                             textTransform: "uppercase",
                             padding: "2px 8px",
@@ -792,7 +842,7 @@ export function CouponsModal({
 
                         <span
                           style={{
-                            fontSize: "0.7rem",
+                            fontSize: "0.68rem",
                             fontWeight: 700,
                             padding: "2px 8px",
                             borderRadius: "999px",
@@ -808,15 +858,30 @@ export function CouponsModal({
                         </span>
                       </div>
 
-                      <strong style={{ fontSize: "0.95rem", color: "#0f172a" }}>
+                      <strong
+                        style={{
+                          fontSize: isMobile ? "0.86rem" : "0.95rem",
+                          color: "#0f172a",
+                        }}
+                      >
                         {item.title}
                       </strong>
 
-                      <span style={{ fontSize: "0.8rem", color: "#475569" }}>
+                      <span
+                        style={{
+                          fontSize: isMobile ? "0.74rem" : "0.8rem",
+                          color: "#475569",
+                        }}
+                      >
                         {item.description}
                       </span>
 
-                      <span style={{ fontSize: "0.76rem", color: "#64748b" }}>
+                      <span
+                        style={{
+                          fontSize: isMobile ? "0.7rem" : "0.76rem",
+                          color: "#64748b",
+                        }}
+                      >
                         {item.howToUnlock}
                       </span>
 
@@ -825,7 +890,8 @@ export function CouponsModal({
                           marginTop: "4px",
                           display: "flex",
                           justifyContent: "space-between",
-                          fontSize: "0.72rem",
+                          gap: "6px",
+                          fontSize: isMobile ? "0.68rem" : "0.72rem",
                           fontWeight: 700,
                           color: "#334155",
                         }}
@@ -862,7 +928,7 @@ export function CouponsModal({
                     <div style={{ textAlign: "right", flexShrink: 0 }}>
                       <div
                         style={{
-                          fontSize: "1rem",
+                          fontSize: isMobile ? "0.88rem" : "1rem",
                           fontWeight: 800,
                           color: "#475569",
                         }}
@@ -871,7 +937,7 @@ export function CouponsModal({
                       </div>
                       <span
                         style={{
-                          fontSize: "0.72rem",
+                          fontSize: isMobile ? "0.68rem" : "0.72rem",
                           fontWeight: 700,
                           color: "#64748b",
                         }}
@@ -923,11 +989,11 @@ export function CouponsModal({
                       ? "linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)"
                       : "#f8fafc",
                     borderRadius: "14px",
-                    padding: "12px 14px",
+                    padding: isMobile ? "10px 12px" : "12px 14px",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "flex-start",
-                    gap: "12px",
+                    gap: "10px",
                   }}
                 >
                   <div
@@ -947,7 +1013,7 @@ export function CouponsModal({
                     >
                       <span
                         style={{
-                          fontSize: "0.7rem",
+                          fontSize: "0.68rem",
                           fontWeight: 800,
                           textTransform: "uppercase",
                           padding: "2px 8px",
@@ -962,7 +1028,7 @@ export function CouponsModal({
                       {coupon.firstPurchaseOnly && (
                         <span
                           style={{
-                            fontSize: "0.7rem",
+                            fontSize: "0.68rem",
                             fontWeight: 700,
                             padding: "2px 8px",
                             borderRadius: "999px",
@@ -977,7 +1043,7 @@ export function CouponsModal({
                       {coupon.minLevel > 0 && (
                         <span
                           style={{
-                            fontSize: "0.7rem",
+                            fontSize: "0.68rem",
                             fontWeight: 700,
                             color: "#64748b",
                           }}
@@ -987,16 +1053,26 @@ export function CouponsModal({
                       )}
                     </div>
 
-                    <strong style={{ fontSize: "0.95rem", color: "#0f172a" }}>
+                    <strong
+                      style={{
+                        fontSize: isMobile ? "0.86rem" : "0.95rem",
+                        color: "#0f172a",
+                      }}
+                    >
                       {coupon.title}
                     </strong>
 
-                    <span style={{ fontSize: "0.8rem", color: "#475569" }}>
+                    <span
+                      style={{
+                        fontSize: isMobile ? "0.74rem" : "0.8rem",
+                        color: "#475569",
+                      }}
+                    >
                       {coupon.description}
                     </span>
 
                     {!isAvailable && coupon.usedAt && (
-                      <span style={{ fontSize: "0.75rem", color: "#64748b" }}>
+                      <span style={{ fontSize: "0.74rem", color: "#64748b" }}>
                         Usado em {formatDateBr(coupon.usedAt)}
                         {coupon.usedOrderId
                           ? ` • Pedido ${coupon.usedOrderId}`
@@ -1008,7 +1084,7 @@ export function CouponsModal({
                   <div style={{ textAlign: "right", flexShrink: 0 }}>
                     <div
                       style={{
-                        fontSize: "1rem",
+                        fontSize: isMobile ? "0.88rem" : "1rem",
                         fontWeight: 800,
                         color: isAvailable ? "#b45309" : "#64748b",
                       }}
@@ -1017,7 +1093,7 @@ export function CouponsModal({
                     </div>
                     <span
                       style={{
-                        fontSize: "0.72rem",
+                        fontSize: isMobile ? "0.68rem" : "0.72rem",
                         fontWeight: 700,
                         color: isAvailable ? "#15803d" : "#64748b",
                       }}
