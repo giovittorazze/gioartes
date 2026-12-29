@@ -102,6 +102,8 @@ export function CartDrawerModal({
 
   if (!isOpen) return null;
 
+  const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
+
   const subtotalValue = items.reduce(
     (sum, item) => sum + item.priceValue * item.quantity,
     0
@@ -186,7 +188,14 @@ export function CartDrawerModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="shop-modal-header">
-          <h2>{headerTitle}</h2>
+          <div className="cart-header-title-group">
+            <h2>{headerTitle}</h2>
+            {step === "cart" && totalUnits > 0 && (
+              <span className="cart-count-pill">
+                {totalUnits} {totalUnits === 1 ? "obra" : "obras"}
+              </span>
+            )}
+          </div>
           <button
             type="button"
             className="shop-modal-close"
@@ -197,12 +206,57 @@ export function CartDrawerModal({
           </button>
         </div>
 
+        {step === "cart" && items.length > 0 && (
+          <div className="cart-stepper-bar" aria-label="Etapas da compra">
+            <span className="cart-step-chip active">1. Sacola</span>
+            <span className="cart-step-divider" aria-hidden="true">
+              →
+            </span>
+            <span className="cart-step-chip">2. Entrega</span>
+            <span className="cart-step-divider" aria-hidden="true">
+              →
+            </span>
+            <span className="cart-step-chip">3. Pagamento</span>
+          </div>
+        )}
+
+        {step === "shipping" && (
+          <div className="cart-stepper-bar" aria-label="Etapas da compra">
+            <span className="cart-step-chip done">1. Sacola</span>
+            <span className="cart-step-divider" aria-hidden="true">
+              →
+            </span>
+            <span className="cart-step-chip active">2. Entrega</span>
+            <span className="cart-step-divider" aria-hidden="true">
+              →
+            </span>
+            <span className="cart-step-chip">3. Pagamento</span>
+          </div>
+        )}
+
+        {(step === "pix" || step === "card" || step === "card_success") && (
+          <div className="cart-stepper-bar" aria-label="Etapas da compra">
+            <span className="cart-step-chip done">1. Sacola</span>
+            <span className="cart-step-divider" aria-hidden="true">
+              →
+            </span>
+            <span className="cart-step-chip done">2. Entrega</span>
+            <span className="cart-step-divider" aria-hidden="true">
+              →
+            </span>
+            <span className="cart-step-chip active">3. Pagamento</span>
+          </div>
+        )}
+
         {step === "card_success" && completedOrder && cardResult ? (
           <div className="pix-payment-box">
-            <p className="pix-subtitle">
-              Pagamento aprovado com sucesso para o pedido{" "}
-              <strong>{completedOrder.id}</strong>!
-            </p>
+            <div className="cart-success-banner">
+              <span className="cart-success-badge">✓ Aprovado</span>
+              <p className="pix-subtitle">
+                Pagamento confirmado para o pedido{" "}
+                <strong>{completedOrder.id}</strong>!
+              </p>
+            </div>
 
             <div className="pix-summary-box">
               <div className="pix-summary-row">
@@ -303,7 +357,7 @@ export function CartDrawerModal({
                 className="copy-pix-btn"
                 onClick={handleCopyPixCode}
               >
-                {copiedPix ? "Código Pix copiado!" : "Copiar código Pix"}
+                {copiedPix ? "✓ Código Pix copiado!" : "Copiar código Pix"}
               </button>
             </div>
 
@@ -330,7 +384,7 @@ export function CartDrawerModal({
           <div className="shipping-step-box">
             {currentUser && (
               <div className="shipping-address-card">
-                <strong>Endereço cadastrado:</strong>
+                <strong>Endereço de entrega cadastrado:</strong>
                 <span>
                   {currentUser.street}, {currentUser.number} —{" "}
                   {currentUser.neighborhood}
@@ -340,6 +394,7 @@ export function CartDrawerModal({
             )}
 
             <div className="shipping-options-list">
+              <span className="cart-section-label">Forma de entrega</span>
               <label
                 className={`shipping-option-card ${
                   shippingOption === "uberaba" ? "selected" : ""
@@ -379,7 +434,8 @@ export function CartDrawerModal({
               </label>
             </div>
 
-            <div className="shipping-options-list" style={{ marginTop: "12px" }}>
+            <div className="shipping-options-list">
+              <span className="cart-section-label">Forma de pagamento</span>
               <label
                 className={`shipping-option-card ${
                   paymentMethod === "pix" ? "selected" : ""
@@ -395,6 +451,7 @@ export function CartDrawerModal({
                   <strong>Pix (À vista)</strong>
                   <span>QR Code gerado na hora ({ARTIST_PIX_KEY})</span>
                 </div>
+                <span className="cart-payment-tag">Instantâneo</span>
               </label>
 
               <label
@@ -412,6 +469,7 @@ export function CartDrawerModal({
                   <strong>Cartão de Crédito</strong>
                   <span>Parcele com segurança via Mercado Pago</span>
                 </div>
+                <span className="cart-payment-tag">Parcelado</span>
               </label>
             </div>
 
@@ -458,6 +516,22 @@ export function CartDrawerModal({
           </div>
         ) : items.length === 0 ? (
           <div className="cart-empty-state">
+            <div className="cart-empty-icon" aria-hidden="true">
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="9" cy="21" r="1.5" />
+                <circle cx="20" cy="21" r="1.5" />
+                <path d="M2.5 3h3l2.2 11.2a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" />
+              </svg>
+            </div>
             <p>Seu carrinho está vazio no momento.</p>
             <span>
               Clique no botão verde de carrinho ao lado do preço de qualquer obra
@@ -477,7 +551,14 @@ export function CartDrawerModal({
                   <div className="cart-item-info">
                     <strong>{item.title}</strong>
                     <span>{item.measures}</span>
-                    <span className="cart-item-price">{item.price}</span>
+                    <div className="cart-item-meta-line">
+                      <span className="cart-item-price">{item.price}</span>
+                      {item.quantity > 1 && (
+                        <span className="cart-item-qty">
+                          Qtd: {item.quantity}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -491,6 +572,12 @@ export function CartDrawerModal({
             </div>
 
             <div className="cart-footer-box">
+              <div className="pix-summary-row">
+                <span>Obras selecionadas:</span>
+                <strong>
+                  {totalUnits} {totalUnits === 1 ? "peça" : "peças"}
+                </strong>
+              </div>
               <div className="cart-total-line">
                 <span>Subtotal:</span>
                 <strong>{formatCurrency(subtotalValue)}</strong>
@@ -500,7 +587,7 @@ export function CartDrawerModal({
                 className="checkout-btn"
                 onClick={handleGoToShipping}
               >
-                Finalizar compra
+                Finalizar compra →
               </button>
             </div>
           </>

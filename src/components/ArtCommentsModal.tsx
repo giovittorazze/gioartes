@@ -23,6 +23,16 @@ function formatCommentDate(iso: string): string {
   return d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
+function resolveCommentAvatar(
+  cmt: ArtComment,
+  currentUser: UserAccount | null
+): string {
+  if (currentUser && cmt.userId === currentUser.id && currentUser.avatarUrl) {
+    return currentUser.avatarUrl;
+  }
+  return cmt.authorAvatar || DEFAULT_USER_AVATAR;
+}
+
 export function ArtCommentsModal({
   art,
   comments,
@@ -96,11 +106,12 @@ export function ArtCommentsModal({
               const canDeleteOwn =
                 Boolean(currentUser) && currentUser?.id === cmt.userId;
               const canDelete = canDeleteOwn || isAdmin;
+              const avatarSrc = resolveCommentAvatar(cmt, currentUser);
 
               return (
                 <div key={cmt.id} className="art-comment-item">
                   <img
-                    src={cmt.authorAvatar || DEFAULT_USER_AVATAR}
+                    src={avatarSrc}
                     alt={cmt.authorName}
                     className="art-comment-avatar"
                   />

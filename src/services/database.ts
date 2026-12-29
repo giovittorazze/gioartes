@@ -25,7 +25,61 @@ export const ADMIN_PASSWORD = "G10v4nn1";
 const SESSION_KEYS = {
   currentUserId: "gv_db_current_user_v1",
   adminSession: "gv_db_admin_session_v1",
+  addressExtrasByUser: "gv_db_user_address_extras_v1",
 };
+
+interface AddressExtras {
+  cep?: string;
+  complement?: string;
+  city?: string;
+  state?: string;
+}
+
+function readAddressExtrasMap(): Record<string, AddressExtras> {
+  try {
+    const raw = localStorage.getItem(SESSION_KEYS.addressExtrasByUser);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getAddressExtras(userId: string): AddressExtras {
+  const map = readAddressExtrasMap();
+  return map[userId] ?? {};
+}
+
+function saveAddressExtras(userId: string, extras: AddressExtras): void {
+  try {
+    const map = readAddressExtrasMap();
+    map[userId] = {
+      ...map[userId],
+      ...extras,
+    };
+    localStorage.setItem(SESSION_KEYS.addressExtrasByUser, JSON.stringify(map));
+  } catch {
+    // Ignora falhas de armazenamento local
+  }
+}
+
+function parseCityState(cityState?: string | null): {
+  city: string;
+  state: string;
+} {
+  const clean = (cityState ?? "").trim();
+  if (!clean) return { city: "", state: "" };
+
+  const parts = clean.split(/\s*[-/]\s*/);
+  if (parts.length >= 2) {
+    const stateCandidate = parts[parts.length - 1].trim().toUpperCase();
+    const cityCandidate = parts.slice(0, -1).join(" - ").trim();
+    return { city: cityCandidate, state: stateCandidate };
+  }
+
+  return { city: clean, state: "" };
+}
 
 export const DEFAULT_USER_AVATAR =
   "data:image/svg+xml;utf8," +
@@ -91,11 +145,12 @@ function buildCityState(
   city?: string,
   state?: string
 ): string {
-  if (cityState?.trim()) return cityState.trim();
   const cleanCity = city?.trim() ?? "";
   const cleanState = state?.trim().toUpperCase() ?? "";
   if (cleanCity && cleanState) return `${cleanCity} - ${cleanState}`;
-  return cleanCity || cleanState;
+  if (cleanCity) return cleanCity;
+  if (cityState?.trim()) return cityState.trim();
+  return cleanState;
 }
 
 function normalizeRegistrationPayload(
@@ -105,10 +160,17 @@ function normalizeRegistrationPayload(
   const street = (input.street ?? addr.street ?? "").trim();
   const number = (input.number ?? addr.number ?? "").trim();
   const neighborhood = (input.neighborhood ?? addr.neighborhood ?? "").trim();
+  const parsedExistingCityState = parseCityState(
+    input.cityState ?? addr.cityState
+  );
+  const city = (addr.city ?? parsedExistingCityState.city).trim();
+  const state = (addr.state ?? parsedExistingCityState.state)
+    .trim()
+    .toUpperCase();
   const cityState = buildCityState(
     input.cityState ?? addr.cityState,
-    addr.city,
-    addr.state
+    city,
+    state
   );
   const contactPhone = (input.whatsapp ?? input.phone ?? "").trim();
   const email = (input.email ?? "").trim();
@@ -129,8 +191,8 @@ function normalizeRegistrationPayload(
     neighborhood,
     cityState,
     cep: (addr.cep ?? "").trim(),
-    city: (addr.city ?? "").trim(),
-    state: (addr.state ?? "").trim().toUpperCase(),
+    city,
+    state,
     avatarUrl: input.avatarUrl?.trim() || DEFAULT_USER_AVATAR,
   };
 }
@@ -141,6 +203,7 @@ function normalizeProfileUpdatePayload(
 ): NormalizedUserPayload {
   const existingAddr: Partial<UserAddress> = existingUser?.address ?? {};
   const nextAddr: Partial<UserAddress> = input.address ?? {};
+  const extras = existingUser?.id ? getAddressExtras(existingUser.id) : {};
 
   const street = (
     input.street ??
@@ -166,14 +229,51 @@ function normalizeProfileUpdatePayload(
     ""
   ).trim();
 
-  const cityState = buildCityState(
-    input.cityState ??
-    nextAddr.cityState ??
-    existingUser?.cityState ??
-    existingAddr.cityState,
-    nextAddr.city ?? existingAddr.city,
-    nextAddr.state ?? existingAddr.state
+  const parsedFallbackCityState = parseCityState(
+    existingUser?.cityState ?? existingAddr.cityState
   );
+
+  const city = (
+    nextAddr.city ??
+    existingAddr.city ??
+    extras.city ??
+    parsedFallbackCityState.city
+  ).trim();
+
+  const state = (
+    nextAddr.state ??
+    existingAddr.state ??
+    extras.state ??
+    parsedFallbackCityState.state
+  )
+    .trim()
+    .toUpperCase();
+
+  const cityState =
+    nextAddr.city !== undefined || nextAddr.state !== undefined
+      ? buildCityState(undefined, city, state)
+      : buildCityState(
+          input.cityState ??
+            nextAddr.cityState ??
+            existingUser?.cityState ??
+            existingAddr.cityState,
+          city,
+          state
+        );
+
+  const cep = (
+    nextAddr.cep ??
+    existingAddr.cep ??
+    extras.cep ??
+    ""
+  ).trim();
+
+  const complement = (
+    nextAddr.complement ??
+    existingAddr.complement ??
+    extras.complement ??
+    ""
+  ).trim();
 
   const contactPhone = (
     input.whatsapp ??
@@ -205,12 +305,12 @@ function normalizeProfileUpdatePayload(
         : existingUser?.password ?? "",
     street,
     number,
-    complement: (nextAddr.complement ?? existingAddr.complement ?? "").trim(),
+    complement,
     neighborhood,
     cityState,
-    cep: (nextAddr.cep ?? existingAddr.cep ?? "").trim(),
-    city: (nextAddr.city ?? existingAddr.city ?? "").trim(),
-    state: (nextAddr.state ?? existingAddr.state ?? "").trim().toUpperCase(),
+    cep,
+    city,
+    state,
     avatarUrl:
       input.avatarUrl?.trim() ||
       existingUser?.avatarUrl ||
@@ -318,10 +418,34 @@ function normalizeDeliveryStatus(
   return "pendente";
 }
 
-function mapUserRow(row: DbUserRow): UserAccount {
+function mapUserRow(
+  row: DbUserRow,
+  overrideExtras?: AddressExtras
+): UserAccount {
   const loginValue = row.login?.trim() || row.email?.trim() || row.cpf;
   const emailValue = row.email?.trim() || row.login?.trim() || "";
   const avatar = row.avatar_url || DEFAULT_USER_AVATAR;
+  const parsed = parseCityState(row.city_state);
+  const storedExtras = getAddressExtras(row.id);
+
+  const city = (
+    overrideExtras?.city ??
+    storedExtras.city ??
+    parsed.city
+  ).trim();
+  const state = (
+    overrideExtras?.state ??
+    storedExtras.state ??
+    parsed.state
+  )
+    .trim()
+    .toUpperCase();
+  const cep = (overrideExtras?.cep ?? storedExtras.cep ?? "").trim();
+  const complement = (
+    overrideExtras?.complement ??
+    storedExtras.complement ??
+    ""
+  ).trim();
 
   return {
     id: row.id,
@@ -340,9 +464,13 @@ function mapUserRow(row: DbUserRow): UserAccount {
     avatarUrl: avatar,
     createdAt: row.created_at,
     address: {
+      cep,
       street: row.street,
       number: row.number,
+      complement,
       neighborhood: row.neighborhood,
+      city,
+      state,
       cityState: row.city_state,
     },
   };
@@ -647,7 +775,20 @@ export const db = {
       return { ok: false, message: "Não foi possível concluir o cadastro." };
     }
 
-    const user = mapUserRow(data as DbUserRow);
+    const insertedRow = data as DbUserRow;
+    saveAddressExtras(insertedRow.id, {
+      cep: normalized.cep,
+      complement: normalized.complement,
+      city: normalized.city,
+      state: normalized.state,
+    });
+
+    const user = mapUserRow(insertedRow, {
+      cep: normalized.cep,
+      complement: normalized.complement,
+      city: normalized.city,
+      state: normalized.state,
+    });
     localStorage.setItem(SESSION_KEYS.adminSession, "false");
     localStorage.setItem(SESSION_KEYS.currentUserId, user.id);
     return { ok: true, user };
@@ -707,7 +848,23 @@ export const db = {
       return { ok: false, message: "Não foi possível atualizar os dados." };
     }
 
-    return { ok: true, user: mapUserRow(data as DbUserRow) };
+    const updatedRow = data as DbUserRow;
+    saveAddressExtras(userId, {
+      cep: normalized.cep,
+      complement: normalized.complement,
+      city: normalized.city,
+      state: normalized.state,
+    });
+
+    return {
+      ok: true,
+      user: mapUserRow(updatedRow, {
+        cep: normalized.cep,
+        complement: normalized.complement,
+        city: normalized.city,
+        state: normalized.state,
+      }),
+    };
   },
 
   async getCart(userId: string | null): Promise<CartItem[]> {

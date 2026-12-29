@@ -1,4 +1,10 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { DEFAULT_USER_AVATAR } from "../services/database";
 import type {
   UserAccount,
@@ -50,15 +56,22 @@ interface PasswordRequirementNoticeProps {
 }
 
 function PasswordRequirementNotice({ password }: PasswordRequirementNoticeProps) {
+  const metCount = PASSWORD_RULES.filter((rule) => rule.test(password)).length;
+
   return (
     <div
       className="password-requirements-box"
       role="note"
       aria-label="Requisitos obrigatórios da senha"
     >
-      <p className="password-requirements-title">
-        Requisitos obrigatórios da senha:
-      </p>
+      <div className="password-requirements-header">
+        <p className="password-requirements-title">
+          Requisitos obrigatórios da senha
+        </p>
+        <span className="password-requirements-counter">
+          {metCount}/{PASSWORD_RULES.length}
+        </span>
+      </div>
       <ul className="password-requirements-list">
         {PASSWORD_RULES.map((rule) => {
           const passed = rule.test(password);
@@ -67,7 +80,10 @@ function PasswordRequirementNotice({ password }: PasswordRequirementNoticeProps)
               key={rule.id}
               className={passed ? "req-ok" : "req-pending"}
             >
-              <span aria-hidden="true">{passed ? "✓" : "•"}</span> {rule.label}
+              <span className="req-badge" aria-hidden="true">
+                {passed ? "✓" : "•"}
+              </span>
+              <span>{rule.label}</span>
             </li>
           );
         })}
@@ -102,6 +118,8 @@ export function AccountModal({
   onRegister,
   onUpdateProfile,
 }: AccountModalProps) {
+  const wasOpenRef = useRef(false);
+
   const [mode, setMode] = useState<"login" | "register" | "profile">(initialMode);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
@@ -127,15 +145,22 @@ export function AccountModal({
   const [stateUf, setStateUf] = useState("");
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     setFeedback(null);
     setSubmitting(false);
 
     if (currentUser && initialMode === "profile") {
       setMode("profile");
-      setFullName(currentUser.fullName);
-      setEmail(currentUser.email);
-      setPhone(currentUser.phone);
+      setFullName(currentUser.fullName ?? "");
+      setEmail(currentUser.email ?? "");
+      setPhone(currentUser.phone ?? "");
       setPassword("");
       setAvatarUrl(currentUser.avatarUrl || DEFAULT_USER_AVATAR);
       setCep(currentUser.address?.cep ?? "");
@@ -267,20 +292,22 @@ export function AccountModal({
       }
     }
 
+    const nextAddress = {
+      cep: cep.trim(),
+      street: street.trim(),
+      number: number.trim(),
+      complement: complement.trim(),
+      neighborhood: neighborhood.trim(),
+      city: city.trim(),
+      state: stateUf.trim().toUpperCase(),
+    };
+
     setSubmitting(true);
     const payload: UserProfileUpdateInput = {
       fullName: fullName.trim(),
       phone: phone.trim(),
       avatarUrl,
-      address: {
-        cep: cep.trim(),
-        street: street.trim(),
-        number: number.trim(),
-        complement: complement.trim(),
-        neighborhood: neighborhood.trim(),
-        city: city.trim(),
-        state: stateUf.trim().toUpperCase(),
-      },
+      address: nextAddress,
     };
 
     if (trimmedPassword) {
@@ -298,6 +325,13 @@ export function AccountModal({
       return;
     }
 
+    setCep(nextAddress.cep);
+    setStreet(nextAddress.street);
+    setNumber(nextAddress.number);
+    setComplement(nextAddress.complement);
+    setNeighborhood(nextAddress.neighborhood);
+    setCity(nextAddress.city);
+    setStateUf(nextAddress.state);
     setPassword("");
     setFeedback({
       type: "success",
@@ -333,9 +367,15 @@ export function AccountModal({
         </div>
 
         {!currentUser && (
-          <div className="account-tabs">
+          <div
+            className="account-tabs"
+            role="tablist"
+            aria-label="Alternar entre entrar e cadastrar"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === "login"}
               className={`account-tab-btn ${mode === "login" ? "active" : ""}`}
               onClick={() => {
                 setMode("login");
@@ -346,6 +386,8 @@ export function AccountModal({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === "register"}
               className={`account-tab-btn ${
                 mode === "register" ? "active" : ""
               }`}
@@ -427,15 +469,18 @@ export function AccountModal({
                 alt="Prévia do avatar"
                 className="modal-avatar-preview"
               />
-              <label className="upload-photo-label">
-                <span>Escolher foto</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleAvatarChange}
-                  hidden
-                />
-              </label>
+              <div className="avatar-upload-meta">
+                <span className="avatar-upload-title">Foto de perfil</span>
+                <label className="upload-photo-label">
+                  <span>Escolher foto</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarChange}
+                    hidden
+                  />
+                </label>
+              </div>
             </div>
 
             <label className="form-field">
@@ -591,15 +636,18 @@ export function AccountModal({
                 alt={currentUser.fullName}
                 className="modal-avatar-preview"
               />
-              <label className="upload-photo-label">
-                <span>Alterar foto</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleAvatarChange}
-                  hidden
-                />
-              </label>
+              <div className="avatar-upload-meta">
+                <span className="avatar-upload-title">Foto de perfil</span>
+                <label className="upload-photo-label">
+                  <span>Alterar foto</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarChange}
+                    hidden
+                  />
+                </label>
+              </div>
             </div>
 
             <label className="form-field">

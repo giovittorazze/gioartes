@@ -570,7 +570,7 @@ export function App() {
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => {});
+    ensureServiceWorkerRegistration().catch(() => { });
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -865,9 +865,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-          (res.ok
-            ? "Notificações ativadas neste aparelho!"
-            : "Não foi possível ativar as notificações.")
+        (res.ok
+          ? "Notificações ativadas neste aparelho!"
+          : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -885,9 +885,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-        (res.ok
-          ? "Notificações desativadas neste aparelho."
-          : "Não foi possível desativar as notificações.")
+      (res.ok
+        ? "Notificações desativadas neste aparelho."
+        : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -914,17 +914,17 @@ export function App() {
     const updatedCart = exists
       ? cartItems
       : [
-          ...cartItems,
-          {
-            artId: art.id,
-            title: art.title,
-            price: art.price,
-            priceValue: art.priceValue,
-            cover: art.cover,
-            measures: art.measures,
-            quantity: 1,
-          },
-        ];
+        ...cartItems,
+        {
+          artId: art.id,
+          title: art.title,
+          price: art.price,
+          priceValue: art.priceValue,
+          cover: art.cover,
+          measures: art.measures,
+          quantity: 1,
+        },
+      ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -1182,10 +1182,10 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-        id: currentUser.id,
-        name: currentUser.fullName,
-        avatarUrl: currentUser.avatarUrl,
-      }
+      id: currentUser.id,
+      name: currentUser.fullName,
+      avatarUrl: currentUser.avatarUrl,
+    }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -1233,9 +1233,8 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${
-              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-            }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+              }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
@@ -1405,9 +1404,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "gallery" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -1418,9 +1416,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "atelier" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -1495,9 +1492,8 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${
-                            isAvailable ? "status-available" : "status-sold"
-                          }`}
+                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
+                            }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -1540,9 +1536,8 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${
-                                isInCart ? "in-cart" : ""
-                              }`}
+                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
+                                }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -1563,9 +1558,8 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${
-                              isLiked ? "liked" : ""
-                            } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${isLiked ? "liked" : ""
+                              } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
@@ -1616,6 +1610,7 @@ export function App() {
                   setAccountModalMode("login");
                   setAccountModalOpen(true);
                 }}
+                onOpenUserProfile={(uid) => setVisitedProfileUserId(uid)}
               />
             </div>
           )}
@@ -1899,6 +1894,8 @@ export function App() {
             <PostCommentsSection
               postId={String(commentsArt.id)}
               currentUserId={currentUser?.id ?? null}
+              currentUserName={currentUser?.fullName ?? null}
+              currentUserAvatar={currentUser?.avatarUrl ?? null}
               onOpenUserProfile={(uid) => {
                 setCommentsArt(null);
                 setVisitedProfileUserId(uid);

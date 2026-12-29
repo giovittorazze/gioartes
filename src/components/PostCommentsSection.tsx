@@ -2,14 +2,17 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "../services/supabase";
 import { calculateLevelFromXp } from "../lib/levelSystem";
 import { grantXpForAction, type AwardXpFeedback } from "../services/levelService";
+import { DEFAULT_USER_AVATAR } from "../services/database";
 import { AvatarWithFrame } from "./AvatarWithFrame";
 import { BadgeIcon } from "./BadgeIcon";
 import { getActiveBadgeForUser } from "../pages/VisitedUserProfilePage";
 
 interface CommentRow {
   id: string;
-  post_id: string;
+  art_id: number;
   user_id: string;
+  author_name: string;
+  author_avatar: string;
   content: string;
   created_at: string;
 }
@@ -21,37 +24,131 @@ interface AuthorProfileMeta {
 }
 
 interface PostCommentsSectionProps {
-  postId: string;
+  postId: string | number;
   currentUserId: string | null;
+  currentUserName?: string | null;
+  currentUserAvatar?: string | null;
   onOpenUserProfile?: (userId: string) => void;
   onXpFeedback?: (feedback: AwardXpFeedback) => void;
+  onCommentsCountChange?: (count: number) => void;
+}
+
+function createCommentId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `comment_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isValidImageSource(src?: string | null): boolean {
+  if (!src) return false;
+  const trimmed = src.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:image/") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("/")
+  );
+}
+
+function resolveAvatarUrl(...candidates: Array<string | null | undefined>): string {
+  for (const candidate of candidates) {
+    if (isValidImageSource(candidate)) {
+      return candidate!.trim();
+    }
+  }
+  return DEFAULT_USER_AVATAR;
+}
+
+function formatCommentTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export async function fetchArtCommentCounts(
+  artIds: Array<string | number>
+): Promise<Record<string, number>> {
+  const numericIds = Array.from(
+    new Set(
+      artIds
+        .map((id) => Number(id))
+        .filter((id) => Number.isFinite(id) && id > 0)
+    )
+  );
+
+  if (numericIds.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from("art_comments")
+    .select("art_id")
+    .in("art_id", numericIds);
+
+  if (error || !Array.isArray(data)) return {};
+
+  const counts: Record<string, number> = {};
+  for (const row of data) {
+    const key = String(row.art_id);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
 }
 
 export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
   postId,
   currentUserId,
+  currentUserName = null,
+  currentUserAvatar = null,
   onOpenUserProfile,
   onXpFeedback,
+  onCommentsCountChange,
 }) => {
   const [comments, setComments] = useState<CommentRow[]>([]);
   const [authorsById, setAuthorsById] = useState<
     Record<string, AuthorProfileMeta>
   >({});
   const [newComment, setNewComment] = useState("");
+  const [brokenAvatarIds, setBrokenAvatarIds] = useState<Record<string, boolean>>(
+    {}
+  );
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const numericArtId = Number(postId);
+
+  const syncCount = (nextList: CommentRow[]) => {
+    onCommentsCountChange?.(nextList.length);
+  };
 
   const loadCommentsAndProfiles = async () => {
     setLoading(true);
     try {
-      const { data: rows } = await supabase
-        .from("comments")
-        .select("id, post_id, user_id, content, created_at")
-        .eq("post_id", postId)
+      const { data: rows, error } = await supabase
+        .from("art_comments")
+        .select(
+          "id, art_id, user_id, author_name, author_avatar, content, created_at"
+        )
+        .eq("art_id", numericArtId)
         .order("created_at", { ascending: true });
+
+      if (error) {
+        return;
+      }
 
       const list: CommentRow[] = Array.isArray(rows) ? rows : [];
       setComments(list);
+      syncCount(list);
 
       const uniqueIds = Array.from(
         new Set(list.map((c) => String(c.user_id)).filter(Boolean))
@@ -86,6 +183,12 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
     void loadCommentsAndProfiles();
   }, [postId]);
 
+  useEffect(() => {
+    if (currentUserAvatar && isValidImageSource(currentUserAvatar)) {
+      setBrokenAvatarIds({});
+    }
+  }, [currentUserAvatar]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUserId || !newComment.trim() || submitting) return;
@@ -93,28 +196,60 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
     setSubmitting(true);
     try {
       const text = newComment.trim();
-      const { data: inserted } = await supabase
-        .from("comments")
-        .insert({
-          post_id: postId,
-          user_id: currentUserId,
-          content: text,
-        })
-        .select("id, post_id, user_id, content, created_at")
-        .single();
+      const commentId = createCommentId();
 
-      setNewComment("");
+      let resolvedName = currentUserName?.trim() || "";
+      let resolvedAvatar = currentUserAvatar?.trim() || "";
 
-      if (inserted) {
-        setComments((prev) => [...prev, inserted]);
-      } else {
-        await loadCommentsAndProfiles();
+      if (!resolvedName || !isValidImageSource(resolvedAvatar)) {
+        const { data: currentProfile } = await supabase
+          .from("profiles")
+          .select("full_name, avatar_url")
+          .eq("id", currentUserId)
+          .maybeSingle();
+
+        if (!resolvedName) {
+          resolvedName =
+            String(currentProfile?.full_name || "").trim() || "Membro";
+        }
+        if (!isValidImageSource(resolvedAvatar)) {
+          resolvedAvatar = String(currentProfile?.avatar_url || "").trim();
+        }
       }
 
+      const finalAvatar = resolveAvatarUrl(currentUserAvatar, resolvedAvatar);
+
+      const payload: CommentRow = {
+        id: commentId,
+        art_id: numericArtId,
+        user_id: String(currentUserId),
+        author_name: resolvedName,
+        author_avatar: finalAvatar,
+        content: text,
+        created_at: new Date().toISOString(),
+      };
+
+      const { data: inserted, error } = await supabase
+        .from("art_comments")
+        .insert(payload)
+        .select(
+          "id, art_id, user_id, author_name, author_avatar, content, created_at"
+        )
+        .single();
+
+      if (error) {
+        return;
+      }
+
+      const nextList = [...comments, inserted ?? payload];
+      setNewComment("");
+      setComments(nextList);
+      syncCount(nextList);
+
       const xpRes = await grantXpForAction(
-        currentUserId,
+        String(currentUserId),
         "comment_post",
-        inserted?.id ? String(inserted.id) : `${postId}-${Date.now()}`
+        String(inserted?.id || commentId)
       );
       if (xpRes && onXpFeedback) {
         onXpFeedback(xpRes);
@@ -125,47 +260,94 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
     }
   };
 
+  const handleDeleteComment = async (commentId: string) => {
+    if (!commentId || deletingId) return;
+    setDeletingId(commentId);
+    try {
+      const { error } = await supabase
+        .from("art_comments")
+        .delete()
+        .eq("id", commentId);
+
+      if (!error) {
+        const nextList = comments.filter((item) => item.id !== commentId);
+        setComments(nextList);
+        syncCount(nextList);
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+    <div
+      className="post-comments-modern"
+      onErrorCapture={(e) => {
+        const target = e.target as HTMLImageElement | null;
+        if (target && target.tagName === "IMG") {
+          const commentEl = target.closest("[data-comment-id]") as
+            | HTMLElement
+            | null;
+          const cId = commentEl?.dataset.commentId;
+          if (cId && !brokenAvatarIds[cId]) {
+            setBrokenAvatarIds((prev) => ({ ...prev, [cId]: true }));
+            target.src = DEFAULT_USER_AVATAR;
+          }
+        }
+      }}
+    >
       {loading ? (
-        <p style={{ fontSize: "0.85rem", color: "#64748b" }}>
-          Carregando comentários...
-        </p>
+        <div className="art-comments-empty">Carregando comentários...</div>
       ) : comments.length === 0 ? (
-        <p style={{ fontSize: "0.85rem", color: "#64748b" }}>
-          Ainda não há comentários nesta obra.
-        </p>
+        <div className="art-comments-empty">
+          Ainda não há comentários nesta obra. Seja o primeiro a compartilhar
+          sua impressão!
+        </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        <div className="art-comments-list">
           {comments.map((comment) => {
-            const meta = authorsById[String(comment.user_id)] ?? {
-              fullName: "Membro",
-              avatarUrl: null,
-              level: 0,
-            };
+            const isCurrentUserComment =
+              Boolean(currentUserId) &&
+              String(comment.user_id) === String(currentUserId);
+            const profileMeta = authorsById[String(comment.user_id)];
+            const displayName =
+              (isCurrentUserComment ? currentUserName : null) ||
+              profileMeta?.fullName ||
+              comment.author_name ||
+              "Membro";
+
+            const displayAvatar = brokenAvatarIds[comment.id]
+              ? DEFAULT_USER_AVATAR
+              : isCurrentUserComment && isValidImageSource(currentUserAvatar)
+              ? resolveAvatarUrl(
+                  currentUserAvatar,
+                  profileMeta?.avatarUrl,
+                  comment.author_avatar
+                )
+              : resolveAvatarUrl(
+                  profileMeta?.avatarUrl,
+                  comment.author_avatar
+                );
+
+            const displayLevel = profileMeta?.level ?? 0;
+            const formattedTime = formatCommentTime(comment.created_at);
+
             const badge = getActiveBadgeForUser(
               String(comment.user_id),
-              meta.level
+              displayLevel
             );
 
             return (
               <div
                 key={comment.id}
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "10px",
-                  padding: "10px 12px",
-                  borderRadius: "12px",
-                  backgroundColor: "#f8fafc",
-                  border: "1px solid #e2e8f0",
-                }}
+                data-comment-id={comment.id}
+                className="art-comment-item"
               >
                 <AvatarWithFrame
-                  src={meta.avatarUrl}
-                  name={meta.fullName}
-                  level={meta.level}
-                  size="xs"
+                  src={displayAvatar}
+                  name={displayName}
+                  level={displayLevel}
+                  size="sm"
                   onClick={
                     onOpenUserProfile
                       ? () => onOpenUserProfile(String(comment.user_id))
@@ -173,67 +355,50 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
                   }
                 />
 
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      flexWrap: "wrap",
-                      marginBottom: "3px",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenUserProfile?.(String(comment.user_id))
-                      }
-                      style={{
-                        background: "none",
-                        border: "none",
-                        padding: 0,
-                        fontWeight: 700,
-                        fontSize: "0.84rem",
-                        color: "#0f172a",
-                        cursor: onOpenUserProfile ? "pointer" : "default",
-                      }}
-                    >
-                      {meta.fullName}
-                    </button>
-
-                    {badge && (
-                      <span
-                        title={`${badge.title} (Nível ${badge.levelRequired})`}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "4px",
-                          padding: "1px 8px",
-                          borderRadius: "999px",
-                          fontSize: "0.7rem",
-                          fontWeight: 700,
-                          backgroundColor: badge.bgTint,
-                          color: badge.accentColor,
-                        }}
+                <div className="art-comment-body">
+                  <div className="art-comment-meta">
+                    <div className="comment-author-row">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenUserProfile?.(String(comment.user_id))
+                        }
+                        className="comment-author-btn"
                       >
-                        <BadgeIcon badgeId={badge.id} size={14} />
-                        <span>{badge.title}</span>
-                      </span>
-                    )}
+                        {displayName}
+                      </button>
+
+                      {badge && (
+                        <span
+                          title={`${badge.title} (Nível ${badge.levelRequired})`}
+                          className="comment-badge-pill"
+                          style={{
+                            backgroundColor: badge.bgTint,
+                            color: badge.accentColor,
+                          }}
+                        >
+                          <BadgeIcon badgeId={badge.id} size={13} />
+                          <span>{badge.title}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {formattedTime && <span>{formattedTime}</span>}
                   </div>
 
-                  <p
-                    style={{
-                      fontSize: "0.84rem",
-                      color: "#334155",
-                      lineHeight: 1.45,
-                      margin: 0,
-                      wordBreak: "break-word",
-                    }}
-                  >
-                    {comment.content}
-                  </p>
+                  <p className="art-comment-text">{comment.content}</p>
                 </div>
+
+                {isCurrentUserComment && (
+                  <button
+                    type="button"
+                    disabled={deletingId === comment.id}
+                    onClick={() => void handleDeleteComment(comment.id)}
+                    className="art-comment-delete-btn"
+                  >
+                    {deletingId === comment.id ? "Excluindo..." : "Excluir"}
+                  </button>
+                )}
               </div>
             );
           })}
@@ -241,45 +406,27 @@ export const PostCommentsSection: React.FC<PostCommentsSectionProps> = ({
       )}
 
       {currentUserId ? (
-        <form
-          onSubmit={handleSubmit}
-          style={{ display: "flex", gap: "8px", marginTop: "4px" }}
-        >
+        <form onSubmit={handleSubmit} className="comment-composer-form">
           <input
             type="text"
             value={newComment}
             onChange={(e) => setNewComment(e.target.value)}
             placeholder="Escreva um comentário..."
             disabled={submitting}
-            style={{
-              flex: 1,
-              padding: "9px 12px",
-              borderRadius: "10px",
-              border: "1px solid #cbd5e1",
-              fontSize: "0.86rem",
-            }}
+            className="comment-composer-input"
           />
           <button
             type="submit"
             disabled={submitting || !newComment.trim()}
-            style={{
-              padding: "9px 16px",
-              borderRadius: "10px",
-              border: "none",
-              backgroundColor: "#2563eb",
-              color: "#ffffff",
-              fontWeight: 700,
-              fontSize: "0.84rem",
-              cursor: submitting ? "wait" : "pointer",
-            }}
+            className="comment-composer-submit"
           >
             {submitting ? "Enviando..." : "Comentar"}
           </button>
         </form>
       ) : (
-        <p style={{ fontSize: "0.8rem", color: "#64748b", margin: 0 }}>
-          Faça login para comentar e ganhar EXP.
-        </p>
+        <div className="art-comment-login-prompt">
+          <span>Faça login para comentar e ganhar EXP.</span>
+        </div>
       )}
     </div>
   );
