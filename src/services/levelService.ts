@@ -1,0 +1,91 @@
+import { supabase } from "../services/supabase";
+import {
+    XP_REWARDS,
+    getNewlyUnlockedBadges,
+    getFrameByLevel,
+    type BadgeConfig,
+} from "../lib/levelSystem";
+
+export interface AwardXpFeedback {
+    awarded: boolean;
+    xpAdded: number;
+    newXp: number;
+    oldLevel: number;
+    newLevel: number;
+    leveledUp: boolean;
+    frameName: string;
+    unlockedBadges: BadgeConfig[];
+    titleToastText: string | null;
+}
+
+export type XpActionKey =
+    | "like_post"
+    | "comment_post"
+    | "reply_comment"
+    | "like_comment";
+
+export async function grantXpForAction(
+    userId: string,
+    action: XpActionKey,
+    targetId: string
+): Promise<AwardXpFeedback> {
+    const amountMap: Record<XpActionKey, number> = {
+        like_post: XP_REWARDS.like_post,
+        comment_post: XP_REWARDS.comment_post,
+        reply_comment: XP_REWARDS.reply_comment,
+        like_comment: XP_REWARDS.like_comment,
+    };
+
+    const xpAmount = amountMap[action];
+
+    const { data, error } = await supabase.rpc("award_xp", {
+        p_user_id: userId,
+        p_action_type: action,
+        p_target_id: targetId,
+        p_xp_amount: xpAmount,
+    });
+
+    if (error || !data || data.awarded !== true) {
+        return {
+            awarded: false,
+            xpAdded: 0,
+            newXp: 0,
+            oldLevel: 0,
+            newLevel: 0,
+            leveledUp: false,
+            frameName: "",
+            unlockedBadges: [],
+            titleToastText: null,
+        };
+    }
+
+    const oldLevel = Number(data.old_level ?? 0);
+    const newLevel = Number(data.new_level ?? 0);
+    const newXp = Number(data.xp_total ?? 0);
+    const leveledUp = Boolean(data.leveled_up);
+    const newlyUnlocked = leveledUp
+        ? getNewlyUnlockedBadges(oldLevel, newLevel)
+        : [];
+    const frame = getFrameByLevel(newLevel);
+
+    let titleToastText: string | null = null;
+    if (leveledUp) {
+        const badgesText =
+            newlyUnlocked.length > 0
+                ? ` | Novo título: ${newlyUnlocked.map((b) => b.title).join(", ")}`
+                : "";
+        titleToastText = `Subiu para o Nível ${newLevel} (${frame.name})!${badgesText}`;
+    }
+
+    return {
+        awarded: true,
+        xpAdded: xpAmount,
+        newXp,
+        oldLevel,
+        newLevel,
+        leveledUp,
+        frameName: frame.name,
+        unlockedBadges: newlyUnlocked,
+        titleToastText,
+    };
+}

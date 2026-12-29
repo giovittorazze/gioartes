@@ -3,14 +3,21 @@ import "./App.css";
 import { AccountModal } from "./components/AccountModal";
 import { AdminNotifyModal } from "./components/AdminNotifyModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
-import { ArtCommentsModal } from "./components/ArtCommentsModal";
 import { AtelierFeed } from "./components/AtelierFeed";
+import { AvatarWithFrame } from "./components/AvatarWithFrame";
 import { CardInstallmentNotice } from "./components/CardInstallmentNotice";
 import { CartDrawerModal } from "./components/CartDrawerModal";
+import { LevelToast } from "./components/LevelToast";
 import { OrdersModal } from "./components/OrdersModal";
+import { PostCommentsSection } from "./components/PostCommentsSection";
 import { ReviewsSection } from "./components/ReviewsSection";
 import { UpdatePopupModal } from "./components/UpdatePopupModal";
+import { VisitedUserProfilePage } from "./pages/VisitedUserProfilePage";
 import { db, DEFAULT_USER_AVATAR } from "./services/database";
+import {
+  grantXpForAction,
+  type AwardXpFeedback,
+} from "./services/levelService";
 import {
   fetchUnreadStoreNotifications,
   markNotificationsAsSeen,
@@ -114,7 +121,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Representação da ascensão energética e do despertar da força interior do personagem Goku em sua forma de Super Saiyajin 3. Cada traço e detalhe da obra simboliza a determinação, coragem e superação de limites, uma obra única para quem gosta do tema!",
-    price: "R\$ 780,00",
+    price: "R$ 780,00",
     priceValue: 780,
     status: "disponivel",
     cover: assetUrl("/artes/gokussj3.JPEG"),
@@ -136,7 +143,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "80x80cm x 3mm",
     description:
       "Portal circular de fé, acolhimento e proteção espiritual pintado ponto a ponto com intenção sagrada. Nossa Senhora de Aparecida é o espelho da ternura de Deus que caminha e abraça cada filho e transforma a nossa realidade social. Ela é a mais bela inspiração para o nosso compromisso com a justiça e com a fraternidade.",
-    price: "R\$ 900,00",
+    price: "R$ 900,00",
     priceValue: 900,
     status: "disponivel",
     cover: assetUrl("/artes/nsaparecida.JPEG"),
@@ -156,7 +163,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Sintonizada com as águas sagradas do mar, esta mandala evoca limpeza emocional, cura profunda e proteção materna. Seus tons e formas conduzem a energia da calmaria, renovando os sentimentos e equilibrando o lar. Iemanjá rege a maternidade, a família, a proteção dos lares e o equilíbrio emocional. É a senhora que cuida, que zela, que defende os seus como uma mãe defende a cria.",
-    price: "R\$ 600,00",
+    price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/iemanja.JPEG"),
@@ -176,7 +183,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Canalização das águas doces que trazem prosperidade, amor-próprio e doçura para o caminho. Seu brilho simbólico desperta a abundância, a beleza interior e a delicadeza das energias que nutrem a alma. Oxum, a senhora das cachoeiras, da maternidade e da doçura, é a mãe que protege, que acalenta e que ensina com amor.",
-    price: "R\$ 600,00",
+    price: "R$ 600,00",
     priceValue: 600,
     status: "vendida",
     cover: assetUrl("/artes/mamaeoxum.JPEG"),
@@ -196,7 +203,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Obra inspirada no sagrado feminino, na sabedoria ancestral e no poder da transformação interior. Irradia coragem, compaixão e verdade espiritual, acolhendo quem busca conexão profunda com a própria essência. Maria Madalena é símbolo de fé inabalável, arrependimento e missão, mostrando que a graça de Deus pode transformar completamente a vida, independentemente do passado",
-    price: "R\$ 600,00",
+    price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/mariamadalena.JPEG"),
@@ -216,7 +223,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "55x55cm x 3mm",
     description:
       "Guardião dos caminhos e da proteção firme, esta mandala simboliza abertura de estradas e firmeza espiritual. Sua vibração atua como escudo energético, trazendo clareza, justiça e direcionamento seguro.",
-    price: "R\$ 580,00",
+    price: "R$ 580,00",
     priceValue: 580,
     status: "disponivel",
     cover: assetUrl("/artes/exutrancaruas.JPEG"),
@@ -236,7 +243,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "80cm de altura - 10x10cm cada peça",
     description:
       "Um elo sutil entre o céu e a terra que movimenta as forças da natureza e a energia dos Orixás. Cada face honra o equilíbrio elemental, purificando o ambiente com leveza, movimento e ancestralidade.",
-    price: "R\$ 480,00",
+    price: "R$ 480,00",
     priceValue: 480,
     status: "disponivel",
     cover: assetUrl("/artes/mobileorixas_frente.JPEG"),
@@ -262,7 +269,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "110cm de altura - 9x9cm cada peça",
     description:
       "Instrumento de alinhamento energético que integra os sete centros de força à luz dos Mestres Ascensionados. Ao girar suavemente, harmoniza os corpos sutis e favorece a elevação espiritual e a meditação.",
-    price: "R\$ 800,00",
+    price: "R$ 800,00",
     priceValue: 800,
     status: "vendida",
     cover: assetUrl("/artes/mobilefraternidadebranca_frente.JPEG"),
@@ -298,7 +305,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A4) 21 cm x 29,7 cm",
     description:
       "Arquétipo de liberdade, nobreza e força em movimento contínuo. Cada linha captura o espírito indomável do animal de poder, inspirando coragem, determinação e confiança para seguir o próprio destino.",
-    price: "R\$ 520,00",
+    price: "R$ 520,00",
     priceValue: 520,
     status: "disponivel",
     cover: assetUrl("/artes/cavalo.JPEG"),
@@ -319,7 +326,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Mensageiro da alegria, da leveza e das boas vibrações que anunciam um novo ciclo. Sua energia solar ilumina o ambiente, despertando criatividade, esperança e a harmonia da expressão verdadeira.",
-    price: "R\$ 420,00",
+    price: "R$ 420,00",
     priceValue: 420,
     status: "disponivel",
     cover: assetUrl("/artes/canarinho.JPEG"),
@@ -340,7 +347,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Símbolo da visão elevada e da conexão direta com o plano espiritual. A águia convida a enxergar além das ilusões do cotidiano, trazendo clareza mental, foco e coragem para alçar voos maiores.",
-    price: "R\$ 600,00",
+    price: "R$ 600,00",
     priceValue: 600,
     status: "disponivel",
     cover: assetUrl("/artes/aguia.JPEG"),
@@ -361,7 +368,7 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "(A3) 29,7 cm x 42 cm",
     description:
       "Invocação de sabedoria, prosperidade e remoção de obstáculos nos caminhos materiais e espirituais. Uma obra que ancora proteção, inteligência intuitiva e boas energias para novos começos.",
-    price: "R\$ 900,00",
+    price: "R$ 900,00",
     priceValue: 900,
     status: "vendida",
     cover: assetUrl("/artes/ganesha.JPEG"),
@@ -381,13 +388,11 @@ const initialArtItems: ArtItemWithMobileMedia[] = [
     measures: "60x60cm x 3mm",
     description:
       "Símbolo de proteção, coragem e direção espiritual, esta mandala irradia firmeza e equilíbrio para o espaço. O Arcanjo Miguel representa a defesa das energias, o discernimento nos caminhos e a força serena que afasta o que não soma. Uma obra criada para ancorar paz, firmeza e proteção no ambiente.",
-    price: "R\$ 600,00",
+    price: "R$ 600,00",
     priceValue: 600,
     status: "vendida",
     cover: assetUrl("/artes/arcanjo_miguel.JPEG"),
-    media: [
-      { type: "image", src: assetUrl("/artes/arcanjo_miguel.JPEG") },
-    ],
+    media: [{ type: "image", src: assetUrl("/artes/arcanjo_miguel.JPEG") }],
   },
 ];
 
@@ -497,6 +502,13 @@ export function App() {
   >({});
   const [commentsArt, setCommentsArt] = useState<ArtItem | null>(null);
 
+  const [userXp, setUserXp] = useState<number>(0);
+  const [userLevel, setUserLevel] = useState<number>(0);
+  const [visitedProfileUserId, setVisitedProfileUserId] = useState<
+    string | null
+  >(null);
+  const [xpToast, setXpToast] = useState<AwardXpFeedback | null>(null);
+
   const [storeReviews, setStoreReviews] = useState<OrderReview[]>([]);
   const [reviewsModalArt, setReviewsModalArt] = useState<ArtItem | null>(null);
 
@@ -531,8 +543,34 @@ export function App() {
     setStoreReviews(loadedReviews);
   };
 
+  const fetchMyLevelProfile = async (userId: string) => {
+    const { data } = await supabase
+      .from("profiles")
+      .select("xp, level")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (data) {
+      setUserXp(Number(data.xp ?? 0));
+      setUserLevel(Number(data.level ?? 0));
+    }
+  };
+
+  const handleXpFeedback = (feedback: AwardXpFeedback) => {
+    if (!feedback.awarded) return;
+    setUserXp(feedback.newXp);
+    setUserLevel(feedback.newLevel);
+    setXpToast(feedback);
+  };
+
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => { });
+    if (!xpToast) return;
+    const timer = window.setTimeout(() => setXpToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [xpToast]);
+
+  useEffect(() => {
+    ensureServiceWorkerRegistration().catch(() => {});
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -591,6 +629,7 @@ export function App() {
         const [unread, subscribed] = await Promise.all([
           fetchUnreadStoreNotifications(loadedUser.id),
           isPushSubscribedOnDevice(),
+          fetchMyLevelProfile(loadedUser.id),
         ]);
         if (!active) return;
         setUnreadNotifications(unread);
@@ -826,16 +865,18 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-        (res.ok
-          ? "Notificações ativadas neste aparelho!"
-          : "Não foi possível ativar as notificações.")
+          (res.ok
+            ? "Notificações ativadas neste aparelho!"
+            : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Erro ao ativar notificações no aparelho.";
+        err instanceof Error
+          ? err.message
+          : "Erro ao ativar notificações no aparelho.";
       setPushStatusMessage(msg);
     }
   };
@@ -844,9 +885,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-      (res.ok
-        ? "Notificações desativadas neste aparelho."
-        : "Não foi possível desativar as notificações.")
+        (res.ok
+          ? "Notificações desativadas neste aparelho."
+          : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -873,17 +914,17 @@ export function App() {
     const updatedCart = exists
       ? cartItems
       : [
-        ...cartItems,
-        {
-          artId: art.id,
-          title: art.title,
-          price: art.price,
-          priceValue: art.priceValue,
-          cover: art.cover,
-          measures: art.measures,
-          quantity: 1,
-        },
-      ];
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+          },
+        ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -986,33 +1027,23 @@ export function App() {
       setAccountModalOpen(true);
       return;
     }
+
+    const wasLiked = likedArtIds.includes(artId);
     const nextState = await db.toggleArtLike(artId, currentUser);
     applyEngagementState(nextState);
+
+    if (!wasLiked) {
+      const xpRes = await grantXpForAction(
+        currentUser.id,
+        "like_post",
+        String(artId)
+      );
+      handleXpFeedback(xpRes);
+    }
   };
 
   const handleOpenComments = (art: ArtItem) => {
     setCommentsArt(art);
-  };
-
-  const handleAddComment = async (artId: number, content: string) => {
-    if (!currentUser) {
-      setAccountModalMode("login");
-      setAccountModalOpen(true);
-      return { ok: false, message: "Faça login para comentar." };
-    }
-    const res = await db.addArtComment(artId, currentUser, content);
-    if (res.ok && res.state) {
-      applyEngagementState(res.state);
-    }
-    return { ok: res.ok, message: res.message };
-  };
-
-  const handleDeleteComment = async (commentId: string) => {
-    const nextState = await db.deleteArtComment(commentId, {
-      userId: currentUser?.id ?? null,
-      isAdmin,
-    });
-    applyEngagementState(nextState);
   };
 
   const handleLogin = async (identifier: string, password: string) => {
@@ -1029,6 +1060,8 @@ export function App() {
       setLikedArtIds([]);
       setUnreadNotifications([]);
       setUpdatePopupOpen(false);
+      setUserXp(0);
+      setUserLevel(0);
       const adminOrders = await db.getAllPaidOrdersWithUsers();
       setPaidEntriesForAdmin(adminOrders);
       setAdminOrdersModalOpen(true);
@@ -1045,6 +1078,7 @@ export function App() {
           db.getArtsEngagement(res.user.id),
           fetchUnreadStoreNotifications(res.user.id),
           isPushSubscribedOnDevice(),
+          fetchMyLevelProfile(res.user.id),
         ]);
       setCartItems(userCart);
       setOrders(userOrders);
@@ -1070,6 +1104,7 @@ export function App() {
         db.getOrdersByUser(res.user.id),
         db.getArtsEngagement(res.user.id),
         isPushSubscribedOnDevice(),
+        fetchMyLevelProfile(res.user.id),
       ]);
       setCartItems(userCart);
       setOrders(userOrders);
@@ -1101,6 +1136,9 @@ export function App() {
     setAdminOrdersModalOpen(false);
     setAdminNotifyModalOpen(false);
     setCommentsArt(null);
+    setUserXp(0);
+    setUserLevel(0);
+    setVisitedProfileUserId(null);
     const engagement = await db.getArtsEngagement(null);
     applyEngagementState(engagement);
   };
@@ -1144,10 +1182,10 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-      id: currentUser.id,
-      name: currentUser.fullName,
-      avatarUrl: currentUser.avatarUrl,
-    }
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+      }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -1195,15 +1233,15 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-              }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${
+              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+            }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
       )}
     </div>
   );
-
 
   return (
     <div className="app-viewport">
@@ -1279,24 +1317,30 @@ export function App() {
 
               {currentUser ? (
                 <div className="user-menu-wrapper" ref={userMenuRef}>
-                  <button
-                    type="button"
-                    className="header-user-avatar-btn"
+                  <AvatarWithFrame
+                    src={currentUser.avatarUrl || DEFAULT_USER_AVATAR}
+                    name={currentUser.fullName}
+                    level={userLevel}
+                    size="sm"
                     onClick={() => setUserMenuOpen((prev) => !prev)}
-                    aria-label="Menu do usuário"
-                  >
-                    <img
-                      src={currentUser.avatarUrl || DEFAULT_USER_AVATAR}
-                      alt={currentUser.fullName}
-                      className="header-user-avatar"
-                    />
-                  </button>
+                  />
 
                   {userMenuOpen && (
                     <div className="user-dropdown-menu" role="menu">
                       <div className="user-dropdown-name">
                         {currentUser.fullName}
                       </div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="user-dropdown-item"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setVisitedProfileUserId(currentUser.id);
+                        }}
+                      >
+                        Perfil de usuário
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
@@ -1361,8 +1405,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -1373,8 +1418,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -1449,8 +1495,9 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
-                            }`}
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
+                          }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -1493,8 +1540,9 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
-                                }`}
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -1515,8 +1563,9 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${isLiked ? "liked" : ""
-                              } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${
+                              isLiked ? "liked" : ""
+                            } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
@@ -1527,7 +1576,7 @@ export function App() {
                               currentUser
                                 ? isLiked
                                   ? "Remover curtida"
-                                  : "Curtir obra"
+                                  : "Curtir obra (+50 EXP)"
                                 : "Faça login para curtir"
                             }
                           >
@@ -1753,7 +1802,7 @@ export function App() {
                   <span className="artist-shipping-label">Entrega local</span>
                   <strong>
                     Frete para qualquer lugar de <u>Uberaba</u> <br />
-                    R\$ 25,00
+                    R$ 25,00
                   </strong>
                 </div>
               </div>
@@ -1823,20 +1872,86 @@ export function App() {
         onClose={() => setAdminNotifyModalOpen(false)}
       />
 
-      <ArtCommentsModal
-        art={commentsArt}
-        comments={commentsArt ? commentsByArt[commentsArt.id] ?? [] : []}
-        currentUser={currentUser}
-        isAdmin={isAdmin}
-        onClose={() => setCommentsArt(null)}
-        onRequireLogin={() => {
-          setCommentsArt(null);
-          setAccountModalMode("login");
-          setAccountModalOpen(true);
-        }}
-        onAddComment={handleAddComment}
-        onDeleteComment={handleDeleteComment}
-      />
+      {commentsArt && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Comentários de ${commentsArt.title}`}
+          onClick={() => setCommentsArt(null)}
+        >
+          <div
+            className="shop-modal-card comments-modal-extended"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shop-modal-header">
+              <h2>Comentários — {commentsArt.title}</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setCommentsArt(null)}
+                aria-label="Fechar comentários"
+              >
+                ✕
+              </button>
+            </div>
+
+            <PostCommentsSection
+              postId={String(commentsArt.id)}
+              currentUserId={currentUser?.id ?? null}
+              onOpenUserProfile={(uid) => {
+                setCommentsArt(null);
+                setVisitedProfileUserId(uid);
+              }}
+              onXpFeedback={handleXpFeedback}
+            />
+          </div>
+        </div>
+      )}
+
+      {visitedProfileUserId && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Perfil de usuário"
+          onClick={() => setVisitedProfileUserId(null)}
+        >
+          <div
+            className="shop-modal-card visited-profile-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shop-modal-header">
+              <h2>Perfil de usuário</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setVisitedProfileUserId(null)}
+                aria-label="Fechar perfil"
+              >
+                ✕
+              </button>
+            </div>
+
+            <VisitedUserProfilePage
+              userId={visitedProfileUserId}
+              fallbackName={
+                currentUser?.id === visitedProfileUserId
+                  ? currentUser.fullName
+                  : null
+              }
+              fallbackAvatar={
+                currentUser?.id === visitedProfileUserId
+                  ? currentUser.avatarUrl
+                  : null
+              }
+              fallbackXp={
+                currentUser?.id === visitedProfileUserId ? userXp : 0
+              }
+            />
+          </div>
+        </div>
+      )}
 
       {reviewsModalArt && (
         <div
@@ -1953,6 +2068,8 @@ export function App() {
           </div>
         </div>
       )}
+
+      <LevelToast feedback={xpToast} onClose={() => setXpToast(null)} />
     </div>
   );
 }
