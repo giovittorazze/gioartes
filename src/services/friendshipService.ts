@@ -15,22 +15,22 @@ export const FRIEND_MILESTONE_RULES: FriendMilestoneRule[] = [
   { count: 10, bonusXp: 15, rewards: [] },
   { count: 20, bonusXp: 35, rewards: [] },
   { count: 30, bonusXp: 60, rewards: [] },
-  { count: 50, bonusXp: 110, rewards: ["Cupom de frete R\$ 25"] },
-  { count: 100, bonusXp: 250, rewards: ["Cupom de desconto R\$ 40"] },
+  { count: 50, bonusXp: 110, rewards: ["Cupom de frete R$ 25"] },
+  { count: 100, bonusXp: 250, rewards: ["Cupom de desconto R$ 40"] },
   {
     count: 150,
     bonusXp: 380,
-    rewards: ["Cupom de desconto R\$ 50", "Cupom de frete R\$ 25"],
+    rewards: ["Cupom de desconto R$ 50", "Cupom de frete R$ 25"],
   },
   {
     count: 200,
     bonusXp: 700,
-    rewards: ["Cupom de desconto R\$ 60", "Cupom de frete R\$ 25"],
+    rewards: ["Cupom de desconto R$ 60", "Cupom de frete R$ 25"],
   },
   {
     count: 300,
     bonusXp: 1100,
-    rewards: ["Cupom de desconto R\$ 80", "Cupom de frete R\$ 30"],
+    rewards: ["Cupom de desconto R$ 80", "Cupom de frete R$ 30"],
   },
 ];
 
@@ -42,9 +42,13 @@ interface FriendshipXpLedger {
 
 export interface XpAdjustmentSummary {
   deltaXp: number;
+  nextXp: number;
+  nextLevel: number;
   title: string;
   detail?: string;
 }
+
+const inFlightFriendshipOps = new Set<string>();
 
 function getLedgerKey(userId: string): string {
   return `gioartes_friendship_xp_state_${userId}`;
@@ -106,7 +110,7 @@ export async function applyXpDeltaToMember(
   memberId: string,
   deltaXp: number
 ): Promise<{ nextXp: number; nextLevel: number } | null> {
-  if (!memberId || deltaXp === 0) return null;
+  if (!memberId) return null;
 
   try {
     const { data: existingProfile } = await supabase
@@ -121,26 +125,28 @@ export async function applyXpDeltaToMember(
     const nextXp = Math.max(0, currentXp + deltaXp);
     const nextLevel = getXpProgress(nextXp).level;
 
-    await supabase
-      .from("profiles")
-      .update({
-        xp: nextXp,
-        level: nextLevel,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", memberId);
-
-    notifyProfileUpdated({
-      userId: memberId,
-      xp: nextXp,
-    });
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("gioartes:xp-changed", {
-          detail: { userId: memberId, xp: nextXp, level: nextLevel, deltaXp },
+    if (deltaXp !== 0) {
+      await supabase
+        .from("profiles")
+        .update({
+          xp: nextXp,
+          level: nextLevel,
+          updated_at: new Date().toISOString(),
         })
-      );
+        .eq("id", memberId);
+
+      notifyProfileUpdated({
+        userId: memberId,
+        xp: nextXp,
+      });
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("gioartes:xp-changed", {
+            detail: { userId: memberId, xp: nextXp, level: nextLevel, deltaXp },
+          })
+        );
+      }
     }
 
     return { nextXp, nextLevel };
@@ -155,61 +161,70 @@ export async function grantFriendshipXpForMember(
 ): Promise<XpAdjustmentSummary | null> {
   if (!memberId || !friendshipId) return null;
 
-  const ledger = readFriendshipLedger(memberId);
-  const alreadyAwarded = ledger.awardedFriendships.includes(friendshipId);
-  const perFriendDelta = alreadyAwarded ? 0 : XP_PER_FRIENDSHIP;
+  const opKey = `grant_${memberId}_${friendshipId}`;
+  if (inFlightFriendshipOps.has(opKey)) return null;
+  inFlightFriendshipOps.add(opKey);
 
-  if (!alreadyAwarded) {
-    ledger.awardedFriendships.push(friendshipId);
-  }
+  try {
+    const ledger = readFriendshipLedger(memberId);
+    const alreadyAwarded = ledger.awardedFriendships.includes(friendshipId);
+    const perFriendDelta = alreadyAwarded ? 0 : XP_PER_FRIENDSHIP;
 
-  const totalFriends = await countAcceptedFriendsForUser(memberId);
-  let milestoneDelta = 0;
-  const newRewards: string[] = [];
+    if (!alreadyAwarded) {
+      ledger.awardedFriendships.push(friendshipId);
+    }
 
-  for (const rule of FRIEND_MILESTONE_RULES) {
-    if (
-      totalFriends >= rule.count &&
-      !ledger.claimedMilestones.includes(rule.count)
-    ) {
-      ledger.claimedMilestones.push(rule.count);
-      milestoneDelta += rule.bonusXp;
-      for (const reward of rule.rewards) {
-        if (!ledger.unlockedRewards.includes(reward)) {
-          ledger.unlockedRewards.push(reward);
-          newRewards.push(reward);
+    const totalFriends = await countAcceptedFriendsForUser(memberId);
+    let milestoneDelta = 0;
+    const newRewards: string[] = [];
+
+    for (const rule of FRIEND_MILESTONE_RULES) {
+      if (
+        totalFriends >= rule.count &&
+        !ledger.claimedMilestones.includes(rule.count)
+      ) {
+        ledger.claimedMilestones.push(rule.count);
+        milestoneDelta += rule.bonusXp;
+        for (const reward of rule.rewards) {
+          if (!ledger.unlockedRewards.includes(reward)) {
+            ledger.unlockedRewards.push(reward);
+            newRewards.push(reward);
+          }
         }
       }
     }
+
+    writeFriendshipLedger(memberId, ledger);
+
+    const totalDelta = perFriendDelta + milestoneDelta;
+    const applied = await applyXpDeltaToMember(memberId, totalDelta);
+    if (!applied) return null;
+
+    const parts: string[] = [];
+    if (perFriendDelta > 0) parts.push(`+${perFriendDelta} EXP por amizade`);
+    if (milestoneDelta > 0) {
+      parts.push(`+${milestoneDelta} EXP de bônus (${totalFriends} amigos)`);
+    }
+
+    if (totalDelta > 0 || newRewards.length > 0) {
+      return {
+        deltaXp: totalDelta,
+        nextXp: applied.nextXp,
+        nextLevel: applied.nextLevel,
+        title: "Amizade aceita",
+        detail: [
+          parts.join(" · "),
+          newRewards.length > 0 ? `Ganhou: ${newRewards.join(", ")}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | "),
+      };
+    }
+
+    return null;
+  } finally {
+    inFlightFriendshipOps.delete(opKey);
   }
-
-  writeFriendshipLedger(memberId, ledger);
-
-  const totalDelta = perFriendDelta + milestoneDelta;
-  if (totalDelta !== 0) {
-    await applyXpDeltaToMember(memberId, totalDelta);
-  }
-
-  const parts: string[] = [];
-  if (perFriendDelta > 0) parts.push(`+${perFriendDelta} EXP por amizade`);
-  if (milestoneDelta > 0) {
-    parts.push(`+${milestoneDelta} EXP de bônus (${totalFriends} amigos)`);
-  }
-
-  if (totalDelta > 0 || newRewards.length > 0) {
-    return {
-      deltaXp: totalDelta,
-      title: totalDelta > 0 ? `+${totalDelta} EXP` : "Recompensa desbloqueada!",
-      detail: [
-        parts.join(" · "),
-        newRewards.length > 0 ? `Ganhou: ${newRewards.join(", ")}` : "",
-      ]
-        .filter(Boolean)
-        .join(" | "),
-    };
-  }
-
-  return null;
 }
 
 export async function revokeFriendshipXpForMember(
@@ -219,64 +234,73 @@ export async function revokeFriendshipXpForMember(
 ): Promise<XpAdjustmentSummary | null> {
   if (!memberId || !friendshipId) return null;
 
-  const ledger = readFriendshipLedger(memberId);
-  const hadFriendshipXp = ledger.awardedFriendships.includes(friendshipId);
+  const opKey = `revoke_${memberId}_${friendshipId}`;
+  if (inFlightFriendshipOps.has(opKey)) return null;
+  inFlightFriendshipOps.add(opKey);
 
-  const perFriendLoss = wasAcceptedFriendship
-    ? -XP_PER_FRIENDSHIP
-    : hadFriendshipXp
+  try {
+    const ledger = readFriendshipLedger(memberId);
+    const hadFriendshipXp = ledger.awardedFriendships.includes(friendshipId);
+
+    const perFriendLoss = wasAcceptedFriendship
       ? -XP_PER_FRIENDSHIP
-      : 0;
+      : hadFriendshipXp
+        ? -XP_PER_FRIENDSHIP
+        : 0;
 
-  if (hadFriendshipXp) {
-    ledger.awardedFriendships = ledger.awardedFriendships.filter(
-      (id) => id !== friendshipId
-    );
-  }
-
-  const totalFriends = await countAcceptedFriendsForUser(memberId);
-  let milestoneLoss = 0;
-  const lostMilestones: number[] = [];
-
-  for (const rule of FRIEND_MILESTONE_RULES) {
-    if (
-      totalFriends < rule.count &&
-      ledger.claimedMilestones.includes(rule.count)
-    ) {
-      ledger.claimedMilestones = ledger.claimedMilestones.filter(
-        (c) => c !== rule.count
+    if (hadFriendshipXp) {
+      ledger.awardedFriendships = ledger.awardedFriendships.filter(
+        (id) => id !== friendshipId
       );
-      milestoneLoss -= rule.bonusXp;
-      lostMilestones.push(rule.count);
     }
-  }
 
-  writeFriendshipLedger(memberId, ledger);
+    const totalFriends = await countAcceptedFriendsForUser(memberId);
+    let milestoneLoss = 0;
+    const lostMilestones: number[] = [];
 
-  const totalLoss = perFriendLoss + milestoneLoss;
-  if (totalLoss !== 0) {
-    await applyXpDeltaToMember(memberId, totalLoss);
-  }
+    for (const rule of FRIEND_MILESTONE_RULES) {
+      if (
+        totalFriends < rule.count &&
+        ledger.claimedMilestones.includes(rule.count)
+      ) {
+        ledger.claimedMilestones = ledger.claimedMilestones.filter(
+          (c) => c !== rule.count
+        );
+        milestoneLoss -= rule.bonusXp;
+        lostMilestones.push(rule.count);
+      }
+    }
 
-  const details: string[] = [];
-  if (perFriendLoss < 0) {
-    details.push(`${perFriendLoss} EXP por amizade desfeita`);
-  }
-  if (milestoneLoss < 0) {
-    details.push(
-      `${milestoneLoss} EXP (abaixo de ${lostMilestones.join(", ")} amigos)`
-    );
-  }
+    writeFriendshipLedger(memberId, ledger);
 
-  if (totalLoss < 0) {
-    return {
-      deltaXp: totalLoss,
-      title: `${totalLoss} EXP`,
-      detail: details.join(" · "),
-    };
-  }
+    const totalLoss = perFriendLoss + milestoneLoss;
+    const applied = await applyXpDeltaToMember(memberId, totalLoss);
+    if (!applied) return null;
 
-  return null;
+    const details: string[] = [];
+    if (perFriendLoss < 0) {
+      details.push(`${perFriendLoss} EXP por amizade desfeita`);
+    }
+    if (milestoneLoss < 0) {
+      details.push(
+        `${milestoneLoss} EXP (abaixo de ${lostMilestones.join(", ")} amigos)`
+      );
+    }
+
+    if (totalLoss < 0) {
+      return {
+        deltaXp: totalLoss,
+        nextXp: applied.nextXp,
+        nextLevel: applied.nextLevel,
+        title: "Amizade desfeita",
+        detail: details.join(" · "),
+      };
+    }
+
+    return null;
+  } finally {
+    inFlightFriendshipOps.delete(opKey);
+  }
 }
 
 export async function onFriendshipAcceptedBothSides(

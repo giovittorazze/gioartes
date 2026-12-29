@@ -11,6 +11,7 @@ import {
 import {
   onFriendshipAcceptedBothSides,
   onFriendshipRemovedBothSides,
+  type XpAdjustmentSummary,
 } from "../services/friendshipService";
 import { AvatarWithFrame } from "../components/AvatarWithFrame";
 import { BadgeIcon } from "../components/BadgeIcon";
@@ -227,13 +228,6 @@ const EXP_GUIDE_ITEMS: Array<{
   },
 ];
 
-interface XpBubbleState {
-  id: number;
-  deltaXp: number;
-  title: string;
-  detail?: string;
-}
-
 interface VisitedUserProfilePageProps {
   userId: string;
   currentUserId?: string | null;
@@ -425,6 +419,59 @@ async function fetchProfilesByIds(
   }
 }
 
+function useNormalizedAvatarSrc(src: string | null | undefined): string {
+  const resolved = resolveAvatar(src);
+  const [normalizedSrc, setNormalizedSrc] = useState<string>(resolved);
+
+  useEffect(() => {
+    setNormalizedSrc(resolved);
+
+    if (
+      typeof window === "undefined" ||
+      typeof document === "undefined" ||
+      !resolved ||
+      resolved === DEFAULT_USER_AVATAR
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) return;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+        if (dataUrl && dataUrl.startsWith("data:image/")) {
+          setNormalizedSrc(dataUrl);
+        }
+      } catch {
+        // mantém resolved caso o canvas seja bloqueado por CORS
+      }
+    };
+
+    img.src = resolved;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resolved]);
+
+  return normalizedSrc;
+}
+
 export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
   userId,
   currentUserId = null,
@@ -435,7 +482,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
   onOpenUserProfile,
 }) => {
   const sectionRef = useRef<HTMLElement | null>(null);
-  const bubbleTimerRef = useRef<number | null>(null);
+  const processedFriendshipXpRef = useRef<Set<string>>(new Set());
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [expGuideOpen, setExpGuideOpen] = useState(false);
@@ -460,40 +507,45 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
   const [friendshipFeedback, setFriendshipFeedback] = useState<string | null>(
     null
   );
-  const [xpBubble, setXpBubble] = useState<XpBubbleState | null>(null);
 
   const targetUserId = String(userId || "").trim();
   const isOwnProfile =
     Boolean(resolvedViewerId) &&
     String(resolvedViewerId).trim() === targetUserId;
 
-  const triggerXpBubble = useCallback(
-    (deltaXp: number, title: string, detail?: string) => {
-      if (bubbleTimerRef.current && typeof window !== "undefined") {
-        window.clearTimeout(bubbleTimerRef.current);
-      }
-      setXpBubble({
-        id: Date.now(),
-        deltaXp,
-        title,
-        detail,
-      });
-      if (typeof window !== "undefined") {
-        bubbleTimerRef.current = window.setTimeout(() => {
-          setXpBubble(null);
-        }, 4200);
-      }
+  const displayedName =
+    profile?.full_name || fallbackName?.trim() || "Membro do Atelier";
+  const rawAvatar = profile?.avatar_url ?? fallbackAvatar ?? null;
+  const displayedAvatar = useNormalizedAvatarSrc(rawAvatar);
+  const displayedXp = profile?.xp ?? Number(fallbackXp ?? 0);
+
+  const emitLevelToastLikeOtherActions = useCallback(
+    (summary: XpAdjustmentSummary) => {
+      if (typeof window === "undefined") return;
+      if (summary.deltaXp <= 0) return;
+
+      const prevLevel = getXpProgress(
+        Math.max(0, summary.nextXp - summary.deltaXp)
+      ).level;
+      const leveledUp = summary.nextLevel > prevLevel;
+
+      window.dispatchEvent(
+        new CustomEvent("gioartes:level-toast", {
+          detail: {
+            awarded: true,
+            xpAdded: summary.deltaXp,
+            newXp: summary.nextXp,
+            newLevel: summary.nextLevel,
+            leveledUp,
+            titleToastText: leveledUp
+              ? `${summary.title} • Nível ${summary.nextLevel}`
+              : summary.title,
+          },
+        })
+      );
     },
     []
   );
-
-  useEffect(() => {
-    return () => {
-      if (bubbleTimerRef.current && typeof window !== "undefined") {
-        window.clearTimeout(bubbleTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     const scrollContainer = sectionRef.current?.closest(
@@ -959,8 +1011,15 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
 
       if (error) {
         setFriendshipFeedback(error.message || "Não foi possível aceitar.");
-      } else {
-        setFriendshipFeedback("Amizade aceita.");
+        return;
+      }
+
+      setFriendshipFeedback("Amizade aceita.");
+
+      const xpKey = `accept_${friendshipId}`;
+      if (!processedFriendshipXpRef.current.has(xpKey)) {
+        processedFriendshipXpRef.current.add(xpKey);
+
         const { requesterSummary, addresseeSummary } =
           await onFriendshipAcceptedBothSides(
             friendshipId,
@@ -970,11 +1029,12 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         const mySummary =
           activeViewerId === requesterId ? requesterSummary : addresseeSummary;
         if (mySummary) {
-          triggerXpBubble(mySummary.deltaXp, mySummary.title, mySummary.detail);
+          emitLevelToastLikeOtherActions(mySummary);
         }
-        await reloadProfileData();
-        await loadFriendshipsOnce(activeViewerId);
       }
+
+      await reloadProfileData();
+      await loadFriendshipsOnce(activeViewerId);
     } catch {
       setFriendshipFeedback("Não foi possível aceitar.");
     } finally {
@@ -1008,33 +1068,27 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
 
       if (error) {
         setFriendshipFeedback(error.message || "Não foi possível atualizar.");
-      } else {
-        if (busyKey === "cancel") {
-          setRelation({ state: "none" });
-        }
-        if (wasAccepted) {
-          const { requesterSummary, addresseeSummary } =
-            await onFriendshipRemovedBothSides(
-              friendshipId,
-              requesterId,
-              addresseeId
-            );
-          const mySummary =
-            activeViewerId === requesterId
-              ? requesterSummary
-              : addresseeSummary;
-          if (mySummary) {
-            triggerXpBubble(
-              mySummary.deltaXp,
-              mySummary.title,
-              mySummary.detail
-            );
-          }
-        }
-        if (msg) setFriendshipFeedback(msg);
-        await reloadProfileData();
-        await loadFriendshipsOnce(activeViewerId);
+        return;
       }
+
+      if (busyKey === "cancel") {
+        setRelation({ state: "none" });
+      }
+      if (wasAccepted) {
+        const xpKey = `remove_${friendshipId}`;
+        if (!processedFriendshipXpRef.current.has(xpKey)) {
+          processedFriendshipXpRef.current.add(xpKey);
+
+          await onFriendshipRemovedBothSides(
+            friendshipId,
+            requesterId,
+            addresseeId
+          );
+        }
+      }
+      if (msg) setFriendshipFeedback(msg);
+      await reloadProfileData();
+      await loadFriendshipsOnce(activeViewerId);
     } catch {
       setFriendshipFeedback("Não foi possível atualizar.");
     } finally {
@@ -1089,11 +1143,6 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       </div>
     );
   }
-
-  const displayedName =
-    profile.full_name || fallbackName?.trim() || "Membro do Atelier";
-  const displayedAvatar = profile.avatar_url ?? fallbackAvatar ?? null;
-  const displayedXp = profile.xp;
 
   const progress = getXpProgress(displayedXp);
   const frame = getFrameByLevel(progress.level);
@@ -1155,63 +1204,86 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
       }}
     >
       <style>{`
-        .visited-profile-avatar-fix {
+        .visited-profile-avatar-fix,
+        .visited-profile-avatar-fix *,
+        .visited-profile-avatar-fix *::before,
+        .visited-profile-avatar-fix *::after {
           transform: none !important;
           animation: none !important;
+          border-radius: 50% !important;
         }
         .visited-profile-avatar-fix img {
           width: 100%;
           height: 100%;
           object-fit: cover;
-          object-position: center 22%;
-          transform: none !important;
-          animation: none !important;
-          image-orientation: from-image;
+          object-position: center 20%;
+          border-radius: 50% !important;
+        }
+        .friend-list-avatar-shrink,
+        .friend-list-avatar-shrink * {
+          box-sizing: border-box;
+        }
+        .friend-list-avatar-shrink {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex: 0 0 26px;
+          width: 26px !important;
+          min-width: 26px !important;
+          max-width: 26px !important;
+          height: 26px !important;
+          min-height: 26px !important;
+          max-height: 26px !important;
+          margin-right: 4px !important;
+          overflow: visible !important;
+          z-index: 1;
+        }
+        .friend-list-avatar-shrink > * {
+          transform: scale(0.66) !important;
+          transform-origin: center center !important;
+          visibility: visible !important;
+          opacity: 1 !important;
+          pointer-events: none;
+        }
+        .friend-list-avatar-shrink img {
+          border-radius: 50% !important;
+          object-fit: cover !important;
+          object-position: center 20% !important;
+        }
+        @media (max-width: 768px) {
+          .visited-profile-avatar-fix,
+          .visited-profile-avatar-fix > *,
+          .visited-profile-avatar-fix img,
+          .friend-list-avatar-shrink img {
+            border-radius: 50% !important;
+          }
+          .friend-list-avatar-shrink {
+            flex: 0 0 28px !important;
+            width: 28px !important;
+            min-width: 28px !important;
+            max-width: 28px !important;
+            height: 28px !important;
+            min-height: 28px !important;
+            max-height: 28px !important;
+            margin-right: 6px !important;
+            overflow: visible !important;
+          }
+          .friend-list-avatar-shrink > * {
+            transform: scale(0.72) !important;
+            transform-origin: center center !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+          }
+          .visited-profile-avatar-fix img,
+          .friend-list-avatar-shrink img {
+            object-fit: cover !important;
+            object-position: center 20% !important;
+          }
         }
       `}</style>
 
-      {xpBubble && (
-        <div
-          key={xpBubble.id}
-          role="status"
-          aria-live="polite"
-          style={{
-            position: "sticky",
-            top: "6px",
-            zIndex: 20,
-            alignSelf: "flex-end",
-            maxWidth: "280px",
-            padding: "8px 12px",
-            borderRadius: "14px",
-            backgroundColor: xpBubble.deltaXp >= 0 ? "#eff6ff" : "#fef2f2",
-            border:
-              xpBubble.deltaXp >= 0
-                ? "1px solid #93c5fd"
-                : "1px solid #fca5a5",
-            boxShadow: "0 10px 24px rgba(15, 23, 42, 0.14)",
-            color: xpBubble.deltaXp >= 0 ? "#1d4ed8" : "#b91c1c",
-            fontSize: "0.75rem",
-            fontWeight: 800,
-          }}
-        >
-          <div>{xpBubble.title}</div>
-          {xpBubble.detail && (
-            <div
-              style={{
-                marginTop: "2px",
-                fontSize: "0.69rem",
-                fontWeight: 600,
-                color: xpBubble.deltaXp >= 0 ? "#1e40af" : "#991b1b",
-              }}
-            >
-              {xpBubble.detail}
-            </div>
-          )}
-        </div>
-      )}
-
       <div
-        className={isAdmin ? "admin-profile-ring" : undefined}
         style={{
           display: "flex",
           alignItems: "center",
@@ -1633,7 +1705,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    gap: "8px",
+                    gap: "10px",
                     border: "none",
                     background: "transparent",
                     padding: 0,
@@ -1643,17 +1715,22 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                     flex: "1 1 120px",
                   }}
                 >
-                  <AvatarWithFrame
-                    src={req.avatarUrl}
-                    name={req.fullName}
-                    level={req.level}
-                    size="sm"
-                  />
+                  <span className="friend-list-avatar-shrink">
+                    <AvatarWithFrame
+                      src={req.avatarUrl}
+                      name={req.fullName}
+                      level={req.level}
+                      size="sm"
+                    />
+                  </span>
                   <span
                     style={{
+                      position: "relative",
+                      zIndex: 2,
                       fontSize: "0.82rem",
                       fontWeight: 700,
                       color: "#0f172a",
+                      minWidth: 0,
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
@@ -1776,7 +1853,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: "8px",
+                  gap: "10px",
                   padding: "8px 10px",
                   borderRadius: "12px",
                   border: "1px solid #e2e8f0",
@@ -1787,16 +1864,21 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
                   minWidth: 0,
                 }}
               >
-                <AvatarWithFrame
-                  src={friend.avatarUrl}
-                  name={friend.fullName}
-                  level={friend.level}
-                  size="sm"
-                />
+                <span className="friend-list-avatar-shrink">
+                  <AvatarWithFrame
+                    src={friend.avatarUrl}
+                    name={friend.fullName}
+                    level={friend.level}
+                    size="sm"
+                  />
+                </span>
                 <span
                   style={{
+                    position: "relative",
+                    zIndex: 2,
                     fontSize: "0.8rem",
                     fontWeight: 700,
+                    minWidth: 0,
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
