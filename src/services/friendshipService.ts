@@ -214,13 +214,19 @@ export async function grantFriendshipXpForMember(
 
 export async function revokeFriendshipXpForMember(
   memberId: string,
-  friendshipId: string
+  friendshipId: string,
+  wasAcceptedFriendship = true
 ): Promise<XpAdjustmentSummary | null> {
   if (!memberId || !friendshipId) return null;
 
   const ledger = readFriendshipLedger(memberId);
   const hadFriendshipXp = ledger.awardedFriendships.includes(friendshipId);
-  const perFriendLoss = hadFriendshipXp ? -XP_PER_FRIENDSHIP : 0;
+
+  const perFriendLoss = wasAcceptedFriendship
+    ? -XP_PER_FRIENDSHIP
+    : hadFriendshipXp
+      ? -XP_PER_FRIENDSHIP
+      : 0;
 
   if (hadFriendshipXp) {
     ledger.awardedFriendships = ledger.awardedFriendships.filter(
@@ -297,8 +303,8 @@ export async function onFriendshipRemovedBothSides(
   addresseeSummary: XpAdjustmentSummary | null;
 }> {
   const [requesterSummary, addresseeSummary] = await Promise.all([
-    revokeFriendshipXpForMember(requesterId, friendshipId),
-    revokeFriendshipXpForMember(addresseeId, friendshipId),
+    revokeFriendshipXpForMember(requesterId, friendshipId, true),
+    revokeFriendshipXpForMember(addresseeId, friendshipId, true),
   ]);
   return { requesterSummary, addresseeSummary };
 }

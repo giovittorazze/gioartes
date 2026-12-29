@@ -661,8 +661,9 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const handleXpChanged = (event: Event) => {
-      const detail = (event as CustomEvent<{ userId?: string; xp?: number; level?: number }>)
-        .detail;
+      const detail = (
+        event as CustomEvent<{ userId?: string; xp?: number; level?: number }>
+      ).detail;
       if (detail?.userId === targetUserId && typeof detail.xp === "number") {
         setProfile((prev) =>
           prev
@@ -1153,6 +1154,22 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         visibility: "visible",
       }}
     >
+      <style>{`
+        .visited-profile-avatar-fix {
+          transform: none !important;
+          animation: none !important;
+        }
+        .visited-profile-avatar-fix img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center 22%;
+          transform: none !important;
+          animation: none !important;
+          image-orientation: from-image;
+        }
+      `}</style>
+
       {xpBubble && (
         <div
           key={xpBubble.id}
@@ -1217,7 +1234,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
         <div
           style={{
             display: "flex",
-            alignItems: "flex-start",
+            alignItems: "center",
             gap: "12px",
             flex: "1 1 210px",
             width: "100%",
@@ -1227,8 +1244,15 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           }}
         >
           <div
-            className={isAdmin ? "admin-profile-ring" : undefined}
-            style={{ borderRadius: "50%", flexShrink: 0 }}
+            className="visited-profile-avatar-fix"
+            style={{
+              flexShrink: 0,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "50%",
+              overflow: "hidden",
+            }}
           >
             <AvatarWithFrame
               src={displayedAvatar}
