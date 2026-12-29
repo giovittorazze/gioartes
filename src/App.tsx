@@ -116,6 +116,52 @@ function resolveVideoSrc(media: MediaEntry, isMobile: boolean): string {
   return media.src;
 }
 
+function getOrderTotalAmount(order: OrderRecord | undefined): number {
+  if (!order) return 0;
+  const candidate =
+    (
+      order as unknown as {
+        totalValue?: number;
+        total?: number;
+        totalAmount?: number;
+      }
+    ).totalValue ??
+    (order as unknown as { total?: number }).total ??
+    (order as unknown as { totalAmount?: number }).totalAmount;
+
+  if (
+    typeof candidate === "number" &&
+    Number.isFinite(candidate) &&
+    candidate > 0
+  ) {
+    return candidate;
+  }
+
+  const itemsSum = Array.isArray(order.items)
+    ? order.items.reduce(
+        (sum, item) =>
+          sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
+        0
+      )
+    : 0;
+  const shippingValue = Number(
+    (order as unknown as { shippingValue?: number }).shippingValue ?? 0
+  );
+  return Math.max(0, itemsSum + shippingValue);
+}
+
+function calculateOrderXp(order: OrderRecord | undefined): number {
+  const total = getOrderTotalAmount(order);
+  if (!Number.isFinite(total) || total <= 0) return 0;
+  return Math.round(total);
+}
+
+function isOrderPaid(order: OrderRecord | undefined): boolean {
+  if (!order) return false;
+  const status = String(order.status ?? "").toLowerCase();
+  return status === "pago" || status === "paid" || status === "aprovado";
+}
+
 const categoryOptions: { key: CategoryFilter; label: string }[] = [
   { key: "todas", label: "Todos" },
   { key: "desenhos", label: "Desenhos" },
@@ -685,8 +731,8 @@ export function App() {
       .maybeSingle();
 
     if (data) {
-      setUserXp(Number(data.xp ?? 0));
-      setUserLevel(Number(data.level ?? 0));
+      setUserXp(Math.max(0, Number(data.xp ?? 0)));
+      setUserLevel(Math.max(0, Number(data.level ?? 0)));
     }
   };
 
@@ -719,6 +765,34 @@ export function App() {
     });
   };
 
+  const grantPurchaseXp = async (order: OrderRecord | undefined) => {
+    if (!currentUser || !order) return;
+    const xpAmount = calculateOrderXp(order);
+    if (xpAmount <= 0) return;
+
+    const xpRes = await grantXpForAction(
+      currentUser.id,
+      "purchase_approved",
+      `order_${order.id}`,
+      xpAmount
+    );
+    handleXpFeedback(xpRes);
+  };
+
+  const refundPurchaseXp = async (order: OrderRecord | undefined) => {
+    if (!currentUser || !order || !isOrderPaid(order)) return;
+    const xpAmount = calculateOrderXp(order);
+    if (xpAmount <= 0) return;
+
+    const xpRes = await grantXpForAction(
+      currentUser.id,
+      "purchase_refunded",
+      `order_${order.id}`,
+      xpAmount
+    );
+    handleXpFeedback(xpRes);
+  };
+
   const handleAtelierProfileXpUpdated = (nextXp: number, nextLevel: number) => {
     setUserXp(Math.max(0, Number(nextXp ?? 0)));
     setUserLevel(Math.max(0, Number(nextLevel ?? 0)));
@@ -731,7 +805,7 @@ export function App() {
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => { });
+    ensureServiceWorkerRegistration().catch(() => {});
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -873,7 +947,7 @@ export function App() {
         const sameNameAsCurrentUser =
           currentUser &&
           post.author.trim().toLowerCase() ===
-          currentUser.fullName.trim().toLowerCase();
+            currentUser.fullName.trim().toLowerCase();
         return {
           ...post,
           userId: sameNameAsCurrentUser ? currentUser.id : undefined,
@@ -1063,9 +1137,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-        (res.ok
-          ? "Notificações ativadas neste aparelho!"
-          : "Não foi possível ativar as notificações.")
+          (res.ok
+            ? "Notificações ativadas neste aparelho!"
+            : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -1083,9 +1157,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-      (res.ok
-        ? "Notificações desativadas neste aparelho."
-        : "Não foi possível desativar as notificações.")
+        (res.ok
+          ? "Notificações desativadas neste aparelho."
+          : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -1112,21 +1186,21 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-        item.artId === art.id ? { ...item, shippingSpec: spec } : item
-      )
+          item.artId === art.id ? { ...item, shippingSpec: spec } : item
+        )
       : [
-        ...cartItems,
-        {
-          artId: art.id,
-          title: art.title,
-          price: art.price,
-          priceValue: art.priceValue,
-          cover: art.cover,
-          measures: art.measures,
-          quantity: 1,
-          shippingSpec: spec,
-        },
-      ];
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+            shippingSpec: spec,
+          },
+        ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -1167,16 +1241,16 @@ export function App() {
     );
     setOrders(result.orders);
     setArts(result.arts as ArtItemWithMobileMedia[]);
-    const paidIds = new Set(
-      result.orders
-        .find((o) => o.id === orderId)
-        ?.items.map((item) => item.artId) ?? []
-    );
+
+    const paidOrder = result.orders.find((o) => o.id === orderId);
+    const paidIds = new Set(paidOrder?.items.map((item) => item.artId) ?? []);
     if (paidIds.size > 0) {
       const nextCart = cartItems.filter((item) => !paidIds.has(item.artId));
       setCartItems(nextCart);
       await db.saveCart(currentUser.id, nextCart);
     }
+
+    await grantPurchaseXp(paidOrder);
   };
 
   const handleCardPaymentSuccess = async (
@@ -1200,20 +1274,20 @@ export function App() {
     setOrders(result.orders);
     setArts(result.arts as ArtItemWithMobileMedia[]);
 
-    const paidIds = new Set(
-      result.orders
-        .find((o) => o.id === orderId)
-        ?.items.map((item) => item.artId) ?? []
-    );
+    const paidOrder = result.orders.find((o) => o.id === orderId);
+    const paidIds = new Set(paidOrder?.items.map((item) => item.artId) ?? []);
     if (paidIds.size > 0) {
       const nextCart = cartItems.filter((item) => !paidIds.has(item.artId));
       setCartItems(nextCart);
       await db.saveCart(currentUser.id, nextCart);
     }
+
+    await grantPurchaseXp(paidOrder);
   };
 
   const handleDeleteOrder = async (orderId: string) => {
     if (!currentUser) return;
+    const targetOrder = orders.find((o) => o.id === orderId);
     const result = await db.deleteOrder(
       currentUser.id,
       orderId,
@@ -1221,6 +1295,8 @@ export function App() {
     );
     setOrders(result.orders);
     setArts(result.arts as ArtItemWithMobileMedia[]);
+
+    await refundPurchaseXp(targetOrder);
   };
 
   const handleToggleLike = async (artId: number) => {
@@ -1389,11 +1465,11 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-      id: currentUser.id,
-      name: currentUser.fullName,
-      avatarUrl: currentUser.avatarUrl,
-      xp: userXp,
-    }
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+        xp: userXp,
+      }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -1441,8 +1517,9 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-              }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${
+              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+            }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
@@ -1619,8 +1696,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -1631,8 +1709,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -1669,7 +1748,6 @@ export function App() {
 
               <CardInstallmentNotice />
 
-
               <div
                 className="category-bar"
                 role="tablist"
@@ -1692,7 +1770,6 @@ export function App() {
                 })}
               </div>
 
-
               <div className="arts-grid-3x3">
                 {visibleArts.map((art) => {
                   const isAvailable = art.status === "disponivel";
@@ -1709,8 +1786,9 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
-                            }`}
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
+                          }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -1753,8 +1831,9 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
-                                }`}
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -1775,8 +1854,9 @@ export function App() {
                         <div className="art-social-row">
                           <button
                             type="button"
-                            className={`art-like-btn ${isLiked ? "liked" : ""
-                              } ${!currentUser ? "guest-lock" : ""}`}
+                            className={`art-like-btn ${
+                              isLiked ? "liked" : ""
+                            } ${!currentUser ? "guest-lock" : ""}`}
                             onClick={() => handleToggleLike(art.id)}
                             aria-label={
                               currentUser
@@ -1954,7 +2034,6 @@ export function App() {
                 <span className="social-btn-text">WhatsApp • (34) 99864-1993</span>
               </a>
             </div>
-
           </div>
 
           <div className="footer-contact">
@@ -1979,107 +2058,103 @@ export function App() {
         />
       </button>
 
-      {
-        artistInfoOpen && (
+      {artistInfoOpen && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sobre o artista"
+          onClick={() => setArtistInfoOpen(false)}
+        >
           <div
-            className="shop-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Sobre o artista"
-            onClick={() => setArtistInfoOpen(false)}
+            className="shop-modal-card floating-artist-modal"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className="shop-modal-card floating-artist-modal"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="shop-modal-header">
-                <h2>Sobre o artista</h2>
-                <button
-                  type="button"
-                  className="shop-modal-close"
-                  onClick={() => setArtistInfoOpen(false)}
-                  aria-label="Fechar apresentação"
-                >
-                  ✕
-                </button>
-              </div>
+            <div className="shop-modal-header">
+              <h2>Sobre o artista</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setArtistInfoOpen(false)}
+                aria-label="Fechar apresentação"
+              >
+                ✕
+              </button>
+            </div>
 
-              <div className="artist-profile">
-                <img
-                  src={assetUrl("/giovanni_vittorazze.JPEG")}
-                  alt="Giovanni Vittorazze"
-                  className="artist-avatar"
-                />
-                <h2 className="artist-name">Giovanni Vittorazze</h2>
-                <p className="artist-bio">
-                  “Transformo espiritualidade, cor e intenção em obras únicas —
-                  mandalas, desenhos e móbiles criados à mão para harmonizar
-                  ambientes e despertar boas energias.”
+            <div className="artist-profile">
+              <img
+                src={assetUrl("/giovanni_vittorazze.JPEG")}
+                alt="Giovanni Vittorazze"
+                className="artist-avatar"
+              />
+              <h2 className="artist-name">Giovanni Vittorazze</h2>
+              <p className="artist-bio">
+                “Transformo espiritualidade, cor e intenção em obras únicas —
+                mandalas, desenhos e móbiles criados à mão para harmonizar
+                ambientes e despertar boas energias.”
+              </p>
+
+              <div
+                className="artist-craft-note"
+                role="note"
+                aria-label="Acabamento das obras"
+              >
+                <p>
+                  Todas as obras, mandalas, desenhos e mobiles, são{" "}
+                  <strong>envernizadas</strong>, desenhos acompanham{" "}
+                  <strong>moldura (branca) com vidro</strong>, e as mandalas com{" "}
+                  <strong>triângulo para pendurar na parede</strong>.
                 </p>
-
-                <div
-                  className="artist-craft-note"
-                  role="note"
-                  aria-label="Acabamento das obras"
-                >
-                  <p>
-                    Todas as obras, mandalas, desenhos e mobiles, são{" "}
-                    <strong>envernizadas</strong>, desenhos acompanham{" "}
-                    <strong>moldura (branca) com vidro</strong>, e as mandalas com{" "}
-                    <strong>triângulo para pendurar na parede</strong>.
-                  </p>
-                </div>
-
-                <div
-                  className="artist-shipping-card"
-                  role="note"
-                  aria-label="Informação de frete"
-                >
-                  <span className="artist-shipping-icon" aria-hidden="true">
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-                      <path d="m3.3 7 8.7 5 8.7-5" />
-                      <path d="M12 22V12" />
-                    </svg>
-                  </span>
-                  <div className="artist-shipping-text">
-                    <span className="artist-shipping-label">Entrega local</span>
-                    <strong>
-                      Frete <u>Grátis</u> para qualquer lugar de <u>Uberaba</u> !
-                    </strong>
-                  </div>
-                </div>
-
-                {renderSidebarReviewsCard()}
               </div>
+
+              <div
+                className="artist-shipping-card"
+                role="note"
+                aria-label="Informação de frete"
+              >
+                <span className="artist-shipping-icon" aria-hidden="true">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                    <path d="m3.3 7 8.7 5 8.7-5" />
+                    <path d="M12 22V12" />
+                  </svg>
+                </span>
+                <div className="artist-shipping-text">
+                  <span className="artist-shipping-label">Entrega local</span>
+                  <strong>
+                    Frete <u>Grátis</u> para qualquer lugar de <u>Uberaba</u> !
+                  </strong>
+                </div>
+              </div>
+
+              {renderSidebarReviewsCard()}
             </div>
           </div>
-        )
-      }
+        </div>
+      )}
 
-      {
-        !isAdmin && (
-          <UpdatePopupModal
-            isOpen={updatePopupOpen}
-            items={unreadNotifications}
-            isPushEnabled={isPushEnabled}
-            pushStatusMessage={pushStatusMessage}
-            onEnablePush={handleEnablePushNotifications}
-            onDisablePush={handleDisablePushNotifications}
-            onNavigate={handleNavigateNotification}
-            onDismiss={handleDismissNotifications}
-          />
-        )
-      }
+      {!isAdmin && (
+        <UpdatePopupModal
+          isOpen={updatePopupOpen}
+          items={unreadNotifications}
+          isPushEnabled={isPushEnabled}
+          pushStatusMessage={pushStatusMessage}
+          onEnablePush={handleEnablePushNotifications}
+          onDisablePush={handleDisablePushNotifications}
+          onNavigate={handleNavigateNotification}
+          onDismiss={handleDismissNotifications}
+        />
+      )}
 
       <AccountModal
         isOpen={accountModalOpen}
@@ -2135,219 +2210,211 @@ export function App() {
         onClose={() => setAdminNotifyModalOpen(false)}
       />
 
-      {
-        commentsArt && (
+      {commentsArt && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Comentários de ${commentsArt.title}`}
+          onClick={() => setCommentsArt(null)}
+        >
           <div
-            className="shop-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Comentários de ${commentsArt.title}`}
-            onClick={() => setCommentsArt(null)}
+            className="shop-modal-card comments-modal-extended"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className="shop-modal-card comments-modal-extended"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="shop-modal-header">
-                <h2>Comentários — {commentsArt.title}</h2>
-                <button
-                  type="button"
-                  className="shop-modal-close"
-                  onClick={() => setCommentsArt(null)}
-                  aria-label="Fechar comentários"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <PostCommentsSection
-                postId={String(commentsArt.id)}
-                currentUserId={currentUser?.id ?? null}
-                currentUserName={currentUser?.fullName ?? null}
-                currentUserAvatar={currentUser?.avatarUrl ?? null}
-                onOpenUserProfile={(uid) => {
-                  setCommentsArt(null);
-                  setVisitedProfileUserId(uid);
-                }}
-                onXpFeedback={handleXpFeedback}
-              />
+            <div className="shop-modal-header">
+              <h2>Comentários — {commentsArt.title}</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setCommentsArt(null)}
+                aria-label="Fechar comentários"
+              >
+                ✕
+              </button>
             </div>
+
+            <PostCommentsSection
+              postId={String(commentsArt.id)}
+              currentUserId={currentUser?.id ?? null}
+              currentUserName={currentUser?.fullName ?? null}
+              currentUserAvatar={currentUser?.avatarUrl ?? null}
+              onOpenUserProfile={(uid) => {
+                setCommentsArt(null);
+                setVisitedProfileUserId(uid);
+              }}
+              onXpFeedback={handleXpFeedback}
+            />
           </div>
-        )
-      }
+        </div>
+      )}
 
-      {
-        visitedProfileUserId && (
+      {visitedProfileUserId && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Perfil de usuário"
+          onClick={() => setVisitedProfileUserId(null)}
+        >
           <div
-            className="shop-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Perfil de usuário"
-            onClick={() => setVisitedProfileUserId(null)}
+            className="shop-modal-card visited-profile-modal"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className="shop-modal-card visited-profile-modal"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="shop-modal-header">
-                <h2>Perfil de usuário</h2>
-                <button
-                  type="button"
-                  className="shop-modal-close"
-                  onClick={() => setVisitedProfileUserId(null)}
-                  aria-label="Fechar perfil"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <VisitedUserProfilePage
-                userId={visitedProfileUserId}
-                fallbackName={
-                  currentUser?.id === visitedProfileUserId
-                    ? currentUser.fullName
-                    : null
-                }
-                fallbackAvatar={
-                  currentUser?.id === visitedProfileUserId
-                    ? currentUser.avatarUrl
-                    : null
-                }
-                fallbackXp={
-                  currentUser?.id === visitedProfileUserId ? userXp : 0
-                }
-              />
+            <div className="shop-modal-header">
+              <h2>Perfil de usuário</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setVisitedProfileUserId(null)}
+                aria-label="Fechar perfil"
+              >
+                ✕
+              </button>
             </div>
+
+            <VisitedUserProfilePage
+              userId={visitedProfileUserId}
+              fallbackName={
+                currentUser?.id === visitedProfileUserId
+                  ? currentUser.fullName
+                  : null
+              }
+              fallbackAvatar={
+                currentUser?.id === visitedProfileUserId
+                  ? currentUser.avatarUrl
+                  : null
+              }
+              fallbackXp={
+                currentUser?.id === visitedProfileUserId ? userXp : 0
+              }
+            />
           </div>
-        )
-      }
+        </div>
+      )}
 
-      {
-        reviewsModalArt && (
+      {reviewsModalArt && (
+        <div
+          className="shop-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Avaliações de ${reviewsModalArt.title}`}
+          onClick={() => setReviewsModalArt(null)}
+        >
           <div
-            className="shop-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Avaliações de ${reviewsModalArt.title}`}
-            onClick={() => setReviewsModalArt(null)}
+            className="shop-modal-card"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className="shop-modal-card"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="shop-modal-header">
-                <h2>Avaliações — {reviewsModalArt.title}</h2>
-                <button
-                  type="button"
-                  className="shop-modal-close"
-                  onClick={() => setReviewsModalArt(null)}
-                  aria-label="Fechar avaliações da obra"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <ReviewsSection
-                reviews={reviewsByArtId[String(reviewsModalArt.id)] ?? []}
-                title="Avaliações desta obra"
-                subtitle="Opiniões de compradores verificados."
-                emptyMessage="Esta obra ainda não recebeu avaliações verificadas."
-                compact
-              />
+            <div className="shop-modal-header">
+              <h2>Avaliações — {reviewsModalArt.title}</h2>
+              <button
+                type="button"
+                className="shop-modal-close"
+                onClick={() => setReviewsModalArt(null)}
+                aria-label="Fechar avaliações da obra"
+              >
+                ✕
+              </button>
             </div>
-          </div>
-        )
-      }
 
-      {
-        selectedArt && currentMedia && (
-          <div
-            className="lightbox-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Galeria de ${selectedArt.title}`}
-            onClick={closeViewer}
+            <ReviewsSection
+              reviews={reviewsByArtId[String(reviewsModalArt.id)] ?? []}
+              title="Avaliações desta obra"
+              subtitle="Opiniões de compradores verificados."
+              emptyMessage="Esta obra ainda não recebeu avaliações verificadas."
+              compact
+            />
+          </div>
+        </div>
+      )}
+
+      {selectedArt && currentMedia && (
+        <div
+          className="lightbox-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Galeria de ${selectedArt.title}`}
+          onClick={closeViewer}
+        >
+          <button
+            type="button"
+            className="lightbox-close"
+            onClick={(e) => {
+              e.stopPropagation();
+              closeViewer();
+            }}
+            aria-label="Fechar visualização"
           >
+            ✕
+          </button>
+
+          {hasMultipleMedia && (
             <button
               type="button"
-              className="lightbox-close"
+              className="lightbox-nav lightbox-prev"
               onClick={(e) => {
                 e.stopPropagation();
-                closeViewer();
+                goPrev();
               }}
-              aria-label="Fechar visualização"
+              aria-label="Mídia anterior"
             >
-              ✕
+              ‹
             </button>
+          )}
 
-            {hasMultipleMedia && (
-              <button
-                type="button"
-                className="lightbox-nav lightbox-prev"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  goPrev();
-                }}
-                aria-label="Mídia anterior"
-              >
-                ‹
-              </button>
+          <div
+            className="lightbox-stage"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {currentMedia.type === "video" ? (
+              <video
+                key={resolveVideoSrc(currentMedia, isMobileViewport)}
+                className="lightbox-media"
+                src={resolveVideoSrc(currentMedia, isMobileViewport)}
+                controls
+                autoPlay
+                playsInline
+              />
+            ) : (
+              <img
+                className="lightbox-media"
+                src={currentMedia.src}
+                alt={`${selectedArt.title} - foto ${mediaIndex + 1}`}
+              />
             )}
-
-            <div
-              className="lightbox-stage"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {currentMedia.type === "video" ? (
-                <video
-                  key={currentMedia.src}
-                  className="lightbox-media"
-                  src={resolveVideoSrc(currentMedia, isMobileViewport)}
-                  controls
-                  autoPlay
-                  playsInline
-                />
-              ) : (
-                <img
-                  className="lightbox-media"
-                  src={currentMedia.src}
-                  alt={`${selectedArt.title} - foto ${mediaIndex + 1}`}
-                />
-              )}
-            </div>
-
-            {hasMultipleMedia && (
-              <button
-                type="button"
-                className="lightbox-nav lightbox-next"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  goNext();
-                }}
-                aria-label="Próxima mídia"
-              >
-                ›
-              </button>
-            )}
-
-            <div className="lightbox-counter">
-              {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
-              {currentMedia.type === "video"
-                ? isMobileViewport && currentMedia.mobileSrc
-                  ? " (Vídeo • Celular)"
-                  : " (Vídeo)"
-                : ""}
-            </div>
           </div>
-        )
-      }
+
+          {hasMultipleMedia && (
+            <button
+              type="button"
+              className="lightbox-nav lightbox-next"
+              onClick={(e) => {
+                e.stopPropagation();
+                goNext();
+              }}
+              aria-label="Próxima mídia"
+            >
+              ›
+            </button>
+          )}
+
+          <div className="lightbox-counter">
+            {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
+            {currentMedia.type === "video"
+              ? isMobileViewport && currentMedia.mobileSrc
+                ? " (Vídeo • Celular)"
+                : " (Vídeo)"
+              : ""}
+          </div>
+        </div>
+      )}
 
       <RightXpToast
         toast={rightXpToast}
         onDismiss={() => setRightXpToast(null)}
       />
       <LevelToast feedback={xpToast} onClose={() => setXpToast(null)} />
-    </div >
+    </div>
   );
 }
 

@@ -24,7 +24,9 @@ export type XpActionKey =
   | "comment_post"
   | "uncomment_post"
   | "reply_comment"
-  | "like_comment";
+  | "like_comment"
+  | "purchase_approved"
+  | "purchase_refunded";
 
 interface AwardXpRpcRow {
   awarded?: boolean;
@@ -40,11 +42,20 @@ const COMMENT_XP_AMOUNT = 10;
 export async function grantXpForAction(
   userId: string,
   action: XpActionKey,
-  targetId: string
+  targetId: string,
+  customXpAmount?: number
 ): Promise<AwardXpFeedback> {
   const likeXp = Number(XP_REWARDS.like_post ?? 50);
   const rawCommentXp = Number(XP_REWARDS.comment_post ?? COMMENT_XP_AMOUNT);
-  const commentXp = rawCommentXp === 100 ? COMMENT_XP_AMOUNT : Math.abs(rawCommentXp) || COMMENT_XP_AMOUNT;
+  const commentXp =
+    rawCommentXp === 100
+      ? COMMENT_XP_AMOUNT
+      : Math.abs(rawCommentXp) || COMMENT_XP_AMOUNT;
+
+  const customAmount =
+    typeof customXpAmount === "number" && Number.isFinite(customXpAmount)
+      ? Math.round(customXpAmount)
+      : 0;
 
   const amountMap: Record<XpActionKey, number> = {
     like_post: likeXp,
@@ -53,6 +64,8 @@ export async function grantXpForAction(
     uncomment_post: -Math.abs(commentXp),
     reply_comment: XP_REWARDS.reply_comment,
     like_comment: XP_REWARDS.like_comment,
+    purchase_approved: Math.abs(customAmount),
+    purchase_refunded: -Math.abs(customAmount),
   };
 
   const xpAmount = amountMap[action];
@@ -77,7 +90,9 @@ export async function grantXpForAction(
       ? "like_post"
       : action === "uncomment_post"
         ? "comment_post"
-        : action;
+        : action === "purchase_refunded"
+          ? "purchase_approved"
+          : action;
 
   const { data, error } = await supabase.rpc("award_xp", {
     p_user_id: normalizedUserId,
@@ -117,6 +132,18 @@ export async function grantXpForAction(
     titleToastText = "Perdeu EXP por descurtir a foto";
   } else if (action === "uncomment_post") {
     titleToastText = "Perdeu EXP por apagar o comentário";
+  } else if (action === "purchase_refunded") {
+    titleToastText = `EXP estornada (${xpAmount} EXP) pelo cancelamento do pedido`;
+  } else if (action === "purchase_approved") {
+    if (leveledUp && newLevel > oldLevel) {
+      const badgesText =
+        newlyUnlocked.length > 0
+          ? ` | Novo título: ${newlyUnlocked.map((b) => b.title).join(", ")}`
+          : "";
+      titleToastText = `Compra aprovada (+${xpAmount} EXP) • Subiu para o Nível ${newLevel} (${frame.name})!${badgesText}`;
+    } else {
+      titleToastText = `Compra aprovada! Você ganhou +${xpAmount} EXP`;
+    }
   } else if (leveledUp && newLevel > oldLevel) {
     const badgesText =
       newlyUnlocked.length > 0
