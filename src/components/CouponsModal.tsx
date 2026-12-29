@@ -40,79 +40,79 @@ const FRIEND_COUPON_MILESTONES: Array<{
   description: string;
   howToUnlock: string;
 }> = [
-    {
-      id: "locked_friends_50_shipping",
-      friendsRequired: 50,
-      type: "shipping",
-      amount: 25,
-      title: "Cupom de Frete • 50 Amigos",
-      description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 50 amigos.",
-      howToUnlock: "Tenha 50 amigos no site (ganha também +110 EXP).",
-    },
-    {
-      id: "locked_friends_100_discount",
-      friendsRequired: 100,
-      type: "discount",
-      amount: 40,
-      title: "Cupom de Desconto • 100 Amigos",
-      description: "Desconto de R$ 40 desbloqueado ao alcançar 100 amigos.",
-      howToUnlock: "Tenha 100 amigos no site (ganha também +250 EXP).",
-    },
-    {
-      id: "locked_friends_150_discount",
-      friendsRequired: 150,
-      type: "discount",
-      amount: 50,
-      title: "Cupom de Desconto • 150 Amigos",
-      description: "Desconto de R$ 50 desbloqueado ao alcançar 150 amigos.",
-      howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
-    },
-    {
-      id: "locked_friends_150_shipping",
-      friendsRequired: 150,
-      type: "shipping",
-      amount: 25,
-      title: "Cupom de Frete • 150 Amigos",
-      description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 150 amigos.",
-      howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
-    },
-    {
-      id: "locked_friends_200_discount",
-      friendsRequired: 200,
-      type: "discount",
-      amount: 60,
-      title: "Cupom de Desconto • 200 Amigos",
-      description: "Desconto de R$ 60 desbloqueado ao alcançar 200 amigos.",
-      howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
-    },
-    {
-      id: "locked_friends_200_shipping",
-      friendsRequired: 200,
-      type: "shipping",
-      amount: 25,
-      title: "Cupom de Frete • 200 Amigos",
-      description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 200 amigos.",
-      howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
-    },
-    {
-      id: "locked_friends_300_discount",
-      friendsRequired: 300,
-      type: "discount",
-      amount: 80,
-      title: "Cupom de Desconto • 300 Amigos",
-      description: "Desconto de R$ 80 desbloqueado ao alcançar 300 amigos.",
-      howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
-    },
-    {
-      id: "locked_friends_300_shipping",
-      friendsRequired: 300,
-      type: "shipping",
-      amount: 30,
-      title: "Cupom de Frete • 300 Amigos",
-      description: "Desconto de R$ 30 no frete desbloqueado ao alcançar 300 amigos.",
-      howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
-    },
-  ];
+  {
+    id: "locked_friends_50_shipping",
+    friendsRequired: 50,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom de Frete • 50 Amigos",
+    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 50 amigos.",
+    howToUnlock: "Tenha 50 amigos no site (ganha também +110 EXP).",
+  },
+  {
+    id: "locked_friends_100_discount",
+    friendsRequired: 100,
+    type: "discount",
+    amount: 40,
+    title: "Cupom de Desconto • 100 Amigos",
+    description: "Desconto de R$ 40 desbloqueado ao alcançar 100 amigos.",
+    howToUnlock: "Tenha 100 amigos no site (ganha também +250 EXP).",
+  },
+  {
+    id: "locked_friends_150_discount",
+    friendsRequired: 150,
+    type: "discount",
+    amount: 50,
+    title: "Cupom de Desconto • 150 Amigos",
+    description: "Desconto de R$ 50 desbloqueado ao alcançar 150 amigos.",
+    howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
+  },
+  {
+    id: "locked_friends_150_shipping",
+    friendsRequired: 150,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom de Frete • 150 Amigos",
+    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 150 amigos.",
+    howToUnlock: "Tenha 150 amigos no site (ganha também +380 EXP).",
+  },
+  {
+    id: "locked_friends_200_discount",
+    friendsRequired: 200,
+    type: "discount",
+    amount: 60,
+    title: "Cupom de Desconto • 200 Amigos",
+    description: "Desconto de R$ 60 desbloqueado ao alcançar 200 amigos.",
+    howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
+  },
+  {
+    id: "locked_friends_200_shipping",
+    friendsRequired: 200,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom de Frete • 200 Amigos",
+    description: "Desconto de R$ 25 no frete desbloqueado ao alcançar 200 amigos.",
+    howToUnlock: "Tenha 200 amigos no site (ganha também +700 EXP).",
+  },
+  {
+    id: "locked_friends_300_discount",
+    friendsRequired: 300,
+    type: "discount",
+    amount: 80,
+    title: "Cupom de Desconto • 300 Amigos",
+    description: "Desconto de R$ 80 desbloqueado ao alcançar 300 amigos.",
+    howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
+  },
+  {
+    id: "locked_friends_300_shipping",
+    friendsRequired: 300,
+    type: "shipping",
+    amount: 30,
+    title: "Cupom de Frete • 300 Amigos",
+    description: "Desconto de R$ 30 no frete desbloqueado ao alcançar 300 amigos.",
+    howToUnlock: "Tenha 300 amigos no site (ganha também +1.100 EXP).",
+  },
+];
 
 const LEVEL_COUPON_MILESTONES: Array<{
   id: string;
@@ -123,61 +123,223 @@ const LEVEL_COUPON_MILESTONES: Array<{
   description: string;
   howToUnlock: string;
 }> = [
-    {
-      id: "locked_level_3_shipping",
-      levelRequired: 3,
-      type: "shipping",
-      amount: 15,
-      title: "Cupom de Frete • Nível 3",
-      description: "Desconto de R$ 15 no frete ao atingir o Nível 3 de EXP.",
-      howToUnlock: "Acumule EXP no site até alcançar o Nível 3.",
-    },
-    {
-      id: "locked_level_5_discount",
-      levelRequired: 5,
-      type: "discount",
-      amount: 20,
-      title: "Cupom de Desconto • Nível 5",
-      description: "Desconto de R$ 20 em compras ao atingir o Nível 5 de EXP.",
-      howToUnlock: "Acumule EXP no site até alcançar o Nível 5.",
-    },
-    {
-      id: "locked_level_8_shipping",
-      levelRequired: 8,
-      type: "shipping",
-      amount: 25,
-      title: "Cupom de Frete • Nível 8",
-      description: "Desconto de R$ 25 no frete ao atingir o Nível 8 de EXP.",
-      howToUnlock: "Acumule EXP no site até alcançar o Nível 8.",
-    },
-    {
-      id: "locked_level_10_discount",
-      levelRequired: 10,
-      type: "discount",
-      amount: 35,
-      title: "Cupom de Desconto • Nível 10",
-      description: "Desconto de R$ 35 em compras ao atingir o Nível 10 de EXP.",
-      howToUnlock: "Acumule EXP no site até alcançar o Nível 10.",
-    },
-    {
-      id: "locked_level_12_discount",
-      levelRequired: 12,
-      type: "discount",
-      amount: 50,
-      title: "Cupom de Desconto • Nível 12",
-      description: "Desconto de R$ 50 em compras ao atingir o Nível 12 de EXP.",
-      howToUnlock: "Acumule EXP no site até alcançar o Nível 12.",
-    },
-    {
-      id: "locked_level_15_discount",
-      levelRequired: 15,
-      type: "discount",
-      amount: 75,
-      title: "Cupom de Desconto • Nível 15",
-      description: "Desconto de R$ 75 em compras ao atingir o Nível 15 de EXP.",
-      howToUnlock: "Acumule EXP no site até alcançar o Nível 15.",
-    },
-  ];
+  {
+    id: "locked_level_1_discount",
+    levelRequired: 1,
+    type: "discount",
+    amount: 60,
+    title: "Cupom Nível 1 • R$ 60,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 1.",
+  },
+  {
+    id: "locked_level_2_discount",
+    levelRequired: 2,
+    type: "discount",
+    amount: 60,
+    title: "Cupom Nível 2 • R$ 60,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 2.",
+  },
+  {
+    id: "locked_level_2_shipping",
+    levelRequired: 2,
+    type: "shipping",
+    amount: 20,
+    title: "Cupom Frete Nível 2 • R$ 20,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 2.",
+  },
+  {
+    id: "locked_level_3_discount",
+    levelRequired: 3,
+    type: "discount",
+    amount: 80,
+    title: "Cupom Nível 3 • R$ 80,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 3.",
+  },
+  {
+    id: "locked_level_4_discount",
+    levelRequired: 4,
+    type: "discount",
+    amount: 60,
+    title: "Cupom Nível 4 • R$ 60,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 4.",
+  },
+  {
+    id: "locked_level_4_shipping",
+    levelRequired: 4,
+    type: "shipping",
+    amount: 20,
+    title: "Cupom Frete Nível 4 • R$ 20,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 4.",
+  },
+  {
+    id: "locked_level_5_discount",
+    levelRequired: 5,
+    type: "discount",
+    amount: 100,
+    title: "Cupom Nível 5 • R$ 100,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 5.",
+  },
+  {
+    id: "locked_level_6_discount",
+    levelRequired: 6,
+    type: "discount",
+    amount: 80,
+    title: "Cupom Nível 6 • R$ 80,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 6.",
+  },
+  {
+    id: "locked_level_6_shipping",
+    levelRequired: 6,
+    type: "shipping",
+    amount: 20,
+    title: "Cupom Frete Nível 6 • R$ 20,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 6.",
+  },
+  {
+    id: "locked_level_7_discount",
+    levelRequired: 7,
+    type: "discount",
+    amount: 100,
+    title: "Cupom Nível 7 • R$ 100,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 7.",
+  },
+  {
+    id: "locked_level_7_shipping",
+    levelRequired: 7,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom Frete Nível 7 • R$ 25,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 7.",
+  },
+  {
+    id: "locked_level_8_discount",
+    levelRequired: 8,
+    type: "discount",
+    amount: 125,
+    title: "Cupom Nível 8 • R$ 125,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 8.",
+  },
+  {
+    id: "locked_level_9_discount",
+    levelRequired: 9,
+    type: "discount",
+    amount: 110,
+    title: "Cupom Nível 9 • R$ 110,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 9.",
+  },
+  {
+    id: "locked_level_9_shipping",
+    levelRequired: 9,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom Frete Nível 9 • R$ 25,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 9.",
+  },
+  {
+    id: "locked_level_10_discount",
+    levelRequired: 10,
+    type: "discount",
+    amount: 135,
+    title: "Cupom Nível 10 • R$ 135,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 10.",
+  },
+  {
+    id: "locked_level_11_discount",
+    levelRequired: 11,
+    type: "discount",
+    amount: 150,
+    title: "Cupom Nível 11 • R$ 150,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 11.",
+  },
+  {
+    id: "locked_level_12_discount",
+    levelRequired: 12,
+    type: "discount",
+    amount: 140,
+    title: "Cupom Nível 12 • R$ 140,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 12.",
+  },
+  {
+    id: "locked_level_12_shipping",
+    levelRequired: 12,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom Frete Nível 12 • R$ 25,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 12.",
+  },
+  {
+    id: "locked_level_13_discount",
+    levelRequired: 13,
+    type: "discount",
+    amount: 150,
+    title: "Cupom Nível 13 • R$ 150,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 13.",
+  },
+  {
+    id: "locked_level_13_shipping",
+    levelRequired: 13,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom Frete Nível 13 • R$ 25,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 13.",
+  },
+  {
+    id: "locked_level_14_discount",
+    levelRequired: 14,
+    type: "discount",
+    amount: 160,
+    title: "Cupom Nível 14 • R$ 160,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 14.",
+  },
+  {
+    id: "locked_level_14_shipping",
+    levelRequired: 14,
+    type: "shipping",
+    amount: 25,
+    title: "Cupom Frete Nível 14 • R$ 25,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 14.",
+  },
+  {
+    id: "locked_level_15_discount",
+    levelRequired: 15,
+    type: "discount",
+    amount: 200,
+    title: "Cupom Especial Nível 15 • R$ 200,00",
+    description: "Válido para mandalas e desenhos (não se aplica a móbiles).",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 15.",
+  },
+  {
+    id: "locked_level_15_shipping",
+    levelRequired: 15,
+    type: "shipping",
+    amount: 30,
+    title: "Cupom Frete Nível 15 • R$ 30,00",
+    description: "Válido no frete de qualquer compra.",
+    howToUnlock: "Acumule EXP no site até alcançar o Nível 15.",
+  },
+];
 
 function formatCurrency(value: number): string {
   return value.toLocaleString("pt-BR", {
@@ -255,9 +417,9 @@ export function CouponsModal({
         id: "locked_instagram_follow",
         type: "discount",
         category: "instagram",
-        title: "Cupom Instagram @gioartes.oficial",
+        title: "Cupom Instagram @gioartes.oficial • R$ 60,00",
         description:
-          "Cupom de desconto exclusivo para mandalas e desenhos ao seguir no Instagram.",
+          "1 cupom por conta ao seguir @gioartes.oficial no Instagram. Válido para mandalas e desenhos (não se aplica a móbiles).",
         amount: INSTAGRAM_FOLLOW_COUPON_AMOUNT,
         howToUnlock:
           "Clique em 'Abrir Instagram' no card acima e resgate o cupom na sua conta.",
@@ -279,7 +441,7 @@ export function CouponsModal({
           String(c.description || "")
             .toLowerCase()
             .includes(`${milestone.friendsRequired} amigos`);
-        return sameTypeAndAmount || mentionsMilestone;
+        return sameTypeAndAmount && mentionsMilestone;
       });
 
       if (!alreadyOwned) {
@@ -340,8 +502,9 @@ export function CouponsModal({
           remainingLabel:
             remainingLevels === 0
               ? "Nível atingido"
-              : `Faltam ${remainingLevels} ${remainingLevels === 1 ? "nível" : "níveis"
-              } de EXP`,
+              : `Faltam ${remainingLevels} ${
+                  remainingLevels === 1 ? "nível" : "níveis"
+                } de EXP`,
           progressPercent: pct,
         });
       }
@@ -540,8 +703,9 @@ export function CouponsModal({
           </button>
           <button
             type="button"
-            className={`secondary-back-btn ${typeFilter === "discount" ? "active" : ""
-              }`}
+            className={`secondary-back-btn ${
+              typeFilter === "discount" ? "active" : ""
+            }`}
             style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("discount")}
           >
@@ -549,8 +713,9 @@ export function CouponsModal({
           </button>
           <button
             type="button"
-            className={`secondary-back-btn ${typeFilter === "shipping" ? "active" : ""
-              }`}
+            className={`secondary-back-btn ${
+              typeFilter === "shipping" ? "active" : ""
+            }`}
             style={couponFilterBtnStyle}
             onClick={() => setTypeFilter("shipping")}
           >
@@ -648,6 +813,10 @@ export function CouponsModal({
                       </strong>
 
                       <span style={{ fontSize: "0.8rem", color: "#475569" }}>
+                        {item.description}
+                      </span>
+
+                      <span style={{ fontSize: "0.76rem", color: "#64748b" }}>
                         {item.howToUnlock}
                       </span>
 
