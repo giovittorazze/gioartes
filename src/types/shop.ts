@@ -21,7 +21,8 @@ export interface ArtShippingSpec {
 export interface ShippingQuoteOption {
   id: string;
   code?: string;
-  name: string;
+  serviceName: string;
+  name?: string;
   label?: string;
   price: number;
   value?: number;
