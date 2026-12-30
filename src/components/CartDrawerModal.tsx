@@ -63,11 +63,57 @@ interface CartDrawerModalProps {
   ) => void | Promise<void>;
 }
 
+const TEMPORARY_COUPON_VALIDITY_DAYS = 30;
+
 function formatCurrency(value: number): string {
   return value.toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL",
   });
+}
+
+function isTemporaryCoupon(coupon: UserCoupon): boolean {
+  const sourceKey = String(coupon.sourceKey || "").toLowerCase();
+  const title = String(coupon.title || "").toLowerCase();
+  const description = String(coupon.description || "").toLowerCase();
+
+  return (
+    sourceKey === "welcome_signup" ||
+    title.includes("boas-vindas") ||
+    description.includes("30 dias")
+  );
+}
+
+function isCouponWithinValidity(
+  coupon: UserCoupon,
+  nowMs: number = Date.now()
+): boolean {
+  if (!isTemporaryCoupon(coupon)) return true;
+
+  const raw = coupon as unknown as {
+    expiresAt?: string | null;
+    expires_at?: string | null;
+    createdAt?: string | null;
+    created_at?: string | null;
+  };
+
+  const explicitExpiry = raw.expiresAt ?? raw.expires_at;
+  if (explicitExpiry) {
+    const expMs = new Date(String(explicitExpiry)).getTime();
+    if (!Number.isNaN(expMs)) {
+      return nowMs <= expMs;
+    }
+  }
+
+  const createdRaw = raw.createdAt ?? raw.created_at;
+  if (!createdRaw) return true;
+
+  const createdMs = new Date(String(createdRaw)).getTime();
+  if (Number.isNaN(createdMs)) return true;
+
+  return (
+    nowMs <= createdMs + TEMPORARY_COUPON_VALIDITY_DAYS * 24 * 60 * 60 * 1000
+  );
 }
 
 export function CartDrawerModal({
@@ -211,10 +257,26 @@ export function CartDrawerModal({
       ? Number(selectedQuote.price)
       : 0;
 
+  const nowMs = Date.now();
+
+  const selectableDiscountCoupons = availableDiscountCoupons.filter((c) => {
+    if (c.status !== "available") return false;
+    if (!isCouponWithinValidity(c, nowMs)) return false;
+    return true;
+  });
+
+  const selectableShippingCoupons = availableShippingCoupons.filter((c) => {
+    if (c.status !== "available") return false;
+    if (!isCouponWithinValidity(c, nowMs)) return false;
+    return true;
+  });
+
   const selectedDiscountCoupon =
+    selectableDiscountCoupons.find((c) => c.id === selectedDiscountCouponId) ??
     availableDiscountCoupons.find((c) => c.id === selectedDiscountCouponId) ??
     null;
   const selectedShippingCoupon =
+    selectableShippingCoupons.find((c) => c.id === selectedShippingCouponId) ??
     availableShippingCoupons.find((c) => c.id === selectedShippingCouponId) ??
     null;
 
@@ -658,11 +720,17 @@ export function CartDrawerModal({
                   }}
                 >
                   <option value="">Sem cupom de desconto</option>
-                  {availableDiscountCoupons.map((coupon) => (
-                    <option key={coupon.id} value={coupon.id}>
-                      {coupon.title} ({formatCurrency(coupon.amount)})
-                    </option>
-                  ))}
+                  {selectableDiscountCoupons.map((coupon) => {
+                    const tempSuffix = isTemporaryCoupon(coupon)
+                      ? " • Temporário"
+                      : "";
+                    return (
+                      <option key={coupon.id} value={coupon.id}>
+                        {coupon.title} ({formatCurrency(coupon.amount)})
+                        {tempSuffix}
+                      </option>
+                    );
+                  })}
                 </select>
                 {couponCalc.discountCouponError && (
                   <span style={{ fontSize: "0.78rem", color: "#b91c1c" }}>
@@ -689,11 +757,17 @@ export function CartDrawerModal({
                   }}
                 >
                   <option value="">Sem cupom de frete</option>
-                  {availableShippingCoupons.map((coupon) => (
-                    <option key={coupon.id} value={coupon.id}>
-                      {coupon.title} ({formatCurrency(coupon.amount)})
-                    </option>
-                  ))}
+                  {selectableShippingCoupons.map((coupon) => {
+                    const tempSuffix = isTemporaryCoupon(coupon)
+                      ? " • Temporário"
+                      : "";
+                    return (
+                      <option key={coupon.id} value={coupon.id}>
+                        {coupon.title} ({formatCurrency(coupon.amount)})
+                        {tempSuffix}
+                      </option>
+                    );
+                  })}
                 </select>
                 {couponCalc.shippingCouponError && (
                   <span style={{ fontSize: "0.78rem", color: "#b91c1c" }}>
@@ -749,7 +823,14 @@ export function CartDrawerModal({
               </div>
               {couponCalc.discountCouponAppliedAmount > 0 && (
                 <div className="pix-summary-row">
-                  <span>Desconto cupom (Mandalas/Desenhos):</span>
+                  <span>
+                    Desconto cupom (Mandalas/Desenhos)
+                    {selectedDiscountCoupon &&
+                    isTemporaryCoupon(selectedDiscountCoupon)
+                      ? " • Temporário"
+                      : ""}
+                    :
+                  </span>
                   <span>
                     -{formatCurrency(couponCalc.discountCouponAppliedAmount)}
                   </span>
