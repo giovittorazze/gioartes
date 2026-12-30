@@ -228,17 +228,25 @@ export async function fetchUserCoupons(
 async function insertCouponIfMissing(
   row: Omit<DbUserCouponRow, "created_at">
 ): Promise<boolean> {
-  const { error } = await supabase.from("user_coupons").upsert(
-    {
-      ...row,
-      created_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,source_key", ignoreDuplicates: true }
-  );
+  const payload = {
+    ...row,
+    created_at: new Date().toISOString(),
+  };
+
+  const { error } = await supabase
+    .from("user_coupons")
+    .upsert(payload, { onConflict: "user_id,source_key", ignoreDuplicates: true });
 
   if (error) {
-    console.error("Erro ao conceder cupom:", error);
-    return false;
+    // Fallback caso a tabela não tenha constraint UNIQUE(user_id, source_key)
+    const { error: insertError } = await supabase
+      .from("user_coupons")
+      .insert(payload);
+
+    if (insertError) {
+      console.error("Erro ao conceder cupom:", { upsertError: error, insertError });
+      return false;
+    }
   }
   return true;
 }

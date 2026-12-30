@@ -1138,24 +1138,26 @@ export function App() {
   );
 
   const availableDiscountCoupons = useMemo(() => {
-    const isWelcome = (c: UserCoupon) => {
-      const key = String(c.sourceKey || "").toLowerCase();
-      const title = String(c.title || "").toLowerCase();
-      return key === "welcome_signup" || title.includes("boas-vindas");
-    };
-
-    const filtered = userCoupons.filter((c) => {
-      if (c.status !== "available" || c.type !== "discount") return false;
-      if (isCouponExpiredByDays(c)) return false;
-      if (c.firstPurchaseOnly && hasCompletedFirstPurchase) return false;
-      return true;
+    console.log("[CHECKOUT_COUPONS]", {
+      hasCompletedFirstPurchase,
+      allCoupons: userCoupons.map((c) => ({
+        id: c.id,
+        sourceKey: c.sourceKey,
+        type: c.type,
+        status: c.status,
+        firstPurchaseOnly: c.firstPurchaseOnly,
+        createdAt: c.createdAt,
+        expired: isCouponExpiredByDays(c),
+      })),
     });
 
-    return filtered.sort((a, b) => {
-      const aWel = isWelcome(a) ? 0 : 1;
-      const bWel = isWelcome(b) ? 0 : 1;
-      return aWel - bWel;
-    });
+    return userCoupons.filter(
+      (c) =>
+        c.status === "available" &&
+        c.type === "discount" &&
+        !isCouponExpiredByDays(c) &&
+        (!c.firstPurchaseOnly || !hasCompletedFirstPurchase)
+    );
   }, [userCoupons, hasCompletedFirstPurchase]);
 
   const availableShippingCoupons = useMemo(
@@ -1231,7 +1233,12 @@ export function App() {
       userId,
       levelValue
     );
-    setUserCoupons(coupons);
+    setUserCoupons((prev) => {
+      const byId = new Map<string, UserCoupon>();
+      for (const item of prev) byId.set(item.id, item);
+      for (const item of coupons) byId.set(item.id, item);
+      return Array.from(byId.values());
+    });
     const validNewlyGranted = newlyGranted.filter(
       (c) => !isCouponExpiredByDays(c)
     );
