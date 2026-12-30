@@ -242,10 +242,10 @@ function getOrderTotalAmount(order: OrderRecord | undefined): number {
 
   const itemsSum = Array.isArray(order.items)
     ? order.items.reduce(
-        (sum, item) =>
-          sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
-        0
-      )
+      (sum, item) =>
+        sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
+      0
+    )
     : 0;
   const shippingValue = Number(
     (order as unknown as { shippingValue?: number }).shippingValue ?? 0
@@ -262,13 +262,13 @@ function getXpMultiplierByPaymentMethod(order: OrderRecord | undefined): number 
         payment_method?: string;
       }
     ).paymentMethod ??
-      (
-        order as unknown as {
-          paymentMethod?: string;
-          payment_method?: string;
-        }
-      ).payment_method ??
-      ""
+    (
+      order as unknown as {
+        paymentMethod?: string;
+        payment_method?: string;
+      }
+    ).payment_method ??
+    ""
   )
     .trim()
     .toLowerCase();
@@ -1033,8 +1033,8 @@ export function App() {
     const mappedComments: AppNotificationItem[] =
       !commentRes.error && Array.isArray(commentRes.data)
         ? (commentRes.data as CommentNotificationRow[]).map(
-            mapCommentNotificationRow
-          )
+          mapCommentNotificationRow
+        )
         : [];
 
     return [...friendRequestsList, ...mappedComments, ...mappedStore].sort(
@@ -1083,8 +1083,7 @@ export function App() {
       setCheckInState(res.state);
       if (res.ok && res.xpEarned > 0) {
         setCheckInFeedback(
-          `Check-in feito! Você ganhou +${res.xpEarned} EXP (sequência: ${
-            res.state.streakDays
+          `Check-in feito! Você ganhou +${res.xpEarned} EXP (sequência: ${res.state.streakDays
           } ${res.state.streakDays === 1 ? "dia" : "dias"}).`
         );
         const todayKey = getLocalDateKey();
@@ -1138,17 +1137,26 @@ export function App() {
     [orders]
   );
 
-  const availableDiscountCoupons = useMemo(
-    () =>
-      userCoupons.filter(
-        (c) =>
-          c.status === "available" &&
-          c.type === "discount" &&
-          !isCouponExpiredByDays(c) &&
-          (!c.firstPurchaseOnly || !hasCompletedFirstPurchase)
-      ),
-    [userCoupons, hasCompletedFirstPurchase]
-  );
+  const availableDiscountCoupons = useMemo(() => {
+    const isWelcome = (c: UserCoupon) => {
+      const key = String(c.sourceKey || "").toLowerCase();
+      const title = String(c.title || "").toLowerCase();
+      return key === "welcome_signup" || title.includes("boas-vindas");
+    };
+
+    const filtered = userCoupons.filter((c) => {
+      if (c.status !== "available" || c.type !== "discount") return false;
+      if (isCouponExpiredByDays(c)) return false;
+      if (c.firstPurchaseOnly && hasCompletedFirstPurchase) return false;
+      return true;
+    });
+
+    return filtered.sort((a, b) => {
+      const aWel = isWelcome(a) ? 0 : 1;
+      const bWel = isWelcome(b) ? 0 : 1;
+      return aWel - bWel;
+    });
+  }, [userCoupons, hasCompletedFirstPurchase]);
 
   const availableShippingCoupons = useMemo(
     () =>
@@ -1392,7 +1400,7 @@ export function App() {
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => {});
+    ensureServiceWorkerRegistration().catch(() => { });
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -1632,7 +1640,7 @@ export function App() {
         const sameNameAsCurrentUser =
           currentUser &&
           post.author.trim().toLowerCase() ===
-            currentUser.fullName.trim().toLowerCase();
+          currentUser.fullName.trim().toLowerCase();
         return {
           ...post,
           userId: sameNameAsCurrentUser ? currentUser.id : undefined,
@@ -1860,9 +1868,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-          (res.ok
-            ? "Notificações ativadas neste aparelho!"
-            : "Não foi possível ativar as notificações.")
+        (res.ok
+          ? "Notificações ativadas neste aparelho!"
+          : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -1880,9 +1888,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-        (res.ok
-          ? "Notificações desativadas neste aparelho."
-          : "Não foi possível desativar as notificações.")
+      (res.ok
+        ? "Notificações desativadas neste aparelho."
+        : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -1917,24 +1925,24 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-          item.artId === art.id
-            ? { ...item, category: art.category, shippingSpec: spec }
-            : item
-        )
+        item.artId === art.id
+          ? { ...item, category: art.category, shippingSpec: spec }
+          : item
+      )
       : [
-          ...cartItems,
-          {
-            artId: art.id,
-            title: art.title,
-            price: art.price,
-            priceValue: art.priceValue,
-            cover: art.cover,
-            measures: art.measures,
-            quantity: 1,
-            category: art.category,
-            shippingSpec: spec,
-          },
-        ];
+        ...cartItems,
+        {
+          artId: art.id,
+          title: art.title,
+          price: art.price,
+          priceValue: art.priceValue,
+          cover: art.cover,
+          measures: art.measures,
+          quantity: 1,
+          category: art.category,
+          shippingSpec: spec,
+        },
+      ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -2301,11 +2309,11 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-        id: currentUser.id,
-        name: currentUser.fullName,
-        avatarUrl: currentUser.avatarUrl,
-        xp: userXp,
-      }
+      id: currentUser.id,
+      name: currentUser.fullName,
+      avatarUrl: currentUser.avatarUrl,
+      xp: userXp,
+    }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -2353,9 +2361,8 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${
-              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-            }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+              }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
@@ -2561,9 +2568,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "gallery" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -2574,9 +2580,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "atelier" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -2651,9 +2656,8 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${
-                            isAvailable ? "status-available" : "status-sold"
-                          }`}
+                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
+                            }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -2696,9 +2700,8 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${
-                                isInCart ? "in-cart" : ""
-                              }`}
+                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
+                                }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -2726,9 +2729,8 @@ export function App() {
                           >
                             <button
                               type="button"
-                              className={`art-like-btn ${
-                                isLiked ? "liked" : ""
-                              } ${!currentUser ? "guest-lock" : ""}`}
+                              className={`art-like-btn ${isLiked ? "liked" : ""
+                                } ${!currentUser ? "guest-lock" : ""}`}
                               onClick={() => handleToggleLike(art.id)}
                               aria-label={
                                 currentUser
