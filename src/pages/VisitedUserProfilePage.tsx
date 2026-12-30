@@ -157,9 +157,9 @@ const EXP_GUIDE_ITEMS: Array<{
     description: "EXP obtido ao responder um comentário.",
   },
   {
-    title: "Visita diária",
-    xpText: `+30 EXP`,
-    description: "EXP obtido pela visita diária no site.",
+    title: "Check-In Diário",
+    xpText: `+ EXP`,
+    description: "EXP obtido pela visita diária no site (Valor diferente para cada dia, cheque no painel de Check-in clicando na foto de Usuário).",
   },
   {
     title: "Gastar em obras — Pix",
