@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../services/supabase";
 import { DEFAULT_USER_AVATAR } from "../services/database";
@@ -161,10 +162,16 @@ const EXP_GUIDE_ITEMS: Array<{
     description: "EXP obtido pela visita diária no site.",
   },
   {
-    title: "Gastar em obras",
-    xpText: "+ 1 EXP por R$ 1,00 gasto",
+    title: "Gastar em obras — Pix",
+    xpText: "+2 EXP por R$ 1,00 gasto",
     description:
-      "EXP obtido ao realizar compras/gastos em obras no site (e possíveis ajustes/estornos em caso de cancelamento ou reembolso).",
+      "EXP obtido ao pagar compras no Pix (cada R$ 1,00 gasto = +2 EXP; em caso de cancelamento/reembolso, o valor correspondente é estornado).",
+  },
+  {
+    title: "Gastar em obras — Cartão",
+    xpText: "+1 EXP por R$ 1,00 gasto",
+    description:
+      "EXP obtido ao pagar compras no Cartão (cada R$ 1,00 gasto = +1 EXP; em caso de cancelamento/reembolso, o valor correspondente é estornado).",
   },
   {
     title: "Amizade aceita (ambos os lados)",
@@ -2362,7 +2369,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
 
                 <p
                   style={{
-                    fontSize: "0.73rem",
+                    fontSize: "0.72rem",
                     color: "#475569",
                     lineHeight: 1.35,
                     margin: 0,

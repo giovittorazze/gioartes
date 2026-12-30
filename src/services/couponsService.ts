@@ -26,7 +26,10 @@ export const LEVEL_COUPON_REWARDS: Record<number, LevelCouponRewardSpec> = {
   15: { level: 15, discountAmount: 200, shippingAmount: 30, isSpecial: true },
 };
 
-export const SIGNUP_WELCOME_COUPON_AMOUNT = 80;
+export const SIGNUP_WELCOME_COUPON_AMOUNT = 100;
+export const SIGNUP_WELCOME_COUPON_VALIDITY_DAYS = 30;
+export const WELCOME_SIGNUP_SOURCE_KEY = "welcome_signup";
+
 export const INSTAGRAM_FOLLOW_COUPON_AMOUNT = 60;
 export const INSTAGRAM_FOLLOW_SOURCE_KEY = "instagram_follow_gioartes";
 
@@ -62,6 +65,23 @@ function mapCouponRow(row: DbUserCouponRow): UserCoupon {
     usedAt: row.used_at ?? null,
     createdAt: row.created_at,
   };
+}
+
+export function isCouponExpired(
+  coupon: UserCoupon,
+  nowMs: number = Date.now()
+): boolean {
+  if (!coupon.createdAt) return false;
+  const createdMs = new Date(coupon.createdAt).getTime();
+  if (Number.isNaN(createdMs)) return false;
+
+  const validityDays =
+    coupon.sourceKey === WELCOME_SIGNUP_SOURCE_KEY
+      ? SIGNUP_WELCOME_COUPON_VALIDITY_DAYS
+      : 30;
+  const validityMs = validityDays * 24 * 60 * 60 * 1000;
+
+  return nowMs > createdMs + validityMs;
 }
 
 export function isArtEligibleForDiscountCoupon(
@@ -135,6 +155,8 @@ export function calculateAppliedCoupons(params: {
   if (selectedDiscountCoupon) {
     if (selectedDiscountCoupon.status !== "available") {
       discountCouponError = "Este cupom já foi utilizado.";
+    } else if (isCouponExpired(selectedDiscountCoupon)) {
+      discountCouponError = "Este cupom expirou (prazo de 30 dias).";
     } else if (
       selectedDiscountCoupon.firstPurchaseOnly &&
       hasCompletedFirstPurchase
@@ -157,8 +179,10 @@ export function calculateAppliedCoupons(params: {
   if (selectedShippingCoupon) {
     if (selectedShippingCoupon.status !== "available") {
       shippingCouponError = "Este cupom de frete já foi utilizado.";
+    } else if (isCouponExpired(selectedShippingCoupon)) {
+      shippingCouponError = "Este cupom de frete expirou (prazo de 30 dias).";
     } else if (rawShipping <= 0) {
-      shippingCouponError = "O frete já é grátis ou R\$ 0,00 para este pedido.";
+      shippingCouponError = "O frete já é grátis ou R$ 0,00 para este pedido.";
     } else {
       shippingCouponAppliedAmount = Number(
         Math.min(rawShipping, selectedShippingCoupon.amount).toFixed(2)
@@ -224,21 +248,42 @@ export async function grantWelcomeSignupCoupon(
 ): Promise<UserCoupon[]> {
   if (!userId) return [];
 
-  await insertCouponIfMissing({
-    id: `cpn_welcome_${userId}`,
-    user_id: userId,
-    coupon_type: "discount",
-    title: `Cupom Boas-Vindas • R$ ${SIGNUP_WELCOME_COUPON_AMOUNT},00`,
-    description:
-      "Válido na sua 1ª compra para mandalas e desenhos (não se aplica a móbiles).",
-    amount: SIGNUP_WELCOME_COUPON_AMOUNT,
-    source_key: "welcome_signup",
-    first_purchase_only: true,
-    min_level: 0,
-    status: "available",
-    used_order_id: null,
-    used_at: null,
-  });
+  const existingCoupons = await fetchUserCoupons(userId);
+  const existingWelcome = existingCoupons.find(
+    (c) => c.sourceKey === WELCOME_SIGNUP_SOURCE_KEY
+  );
+
+  if (!existingWelcome) {
+    await insertCouponIfMissing({
+      id: `cpn_welcome_${userId}`,
+      user_id: userId,
+      coupon_type: "discount",
+      title: `Cupom Boas-Vindas • R$ ${SIGNUP_WELCOME_COUPON_AMOUNT},00`,
+      description: `Válido por ${SIGNUP_WELCOME_COUPON_VALIDITY_DAYS} dias na sua 1ª compra para mandalas e desenhos (não se aplica a móbiles).`,
+      amount: SIGNUP_WELCOME_COUPON_AMOUNT,
+      source_key: WELCOME_SIGNUP_SOURCE_KEY,
+      first_purchase_only: true,
+      min_level: 0,
+      status: "available",
+      used_order_id: null,
+      used_at: null,
+    });
+  } else if (
+    existingWelcome.status === "available" &&
+    (Number(existingWelcome.amount) !== SIGNUP_WELCOME_COUPON_AMOUNT ||
+      !existingWelcome.description.includes("30 dias"))
+  ) {
+    // Atualiza o valor/descrição caso o usuário já tivesse recebido o cupom antigo de R$ 80
+    await supabase
+      .from("user_coupons")
+      .update({
+        amount: SIGNUP_WELCOME_COUPON_AMOUNT,
+        title: `Cupom Boas-Vindas • R$ ${SIGNUP_WELCOME_COUPON_AMOUNT},00`,
+        description: `Válido por ${SIGNUP_WELCOME_COUPON_VALIDITY_DAYS} dias na sua 1ª compra para mandalas e desenhos (não se aplica a móbiles).`,
+      })
+      .eq("id", existingWelcome.id)
+      .eq("user_id", userId);
+  }
 
   return fetchUserCoupons(userId);
 }

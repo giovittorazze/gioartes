@@ -1,3 +1,4 @@
+
 import { useEffect } from "react";
 import type { UserCoupon } from "../types/shop";
 

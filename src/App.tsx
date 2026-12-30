@@ -120,6 +120,7 @@ interface FriendRequestRow {
 }
 
 const MOBILE_MEDIA_QUERY = "(max-width: 768px)";
+const WELCOME_COUPON_TOAST_SEEN_PREFIX = "gioartes_welcome_coupon_toast_v1_";
 
 function getIsMobileViewport(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -164,6 +165,60 @@ function resolveVideoSrc(media: MediaEntry, isMobile: boolean): string {
   return media.src;
 }
 
+function isCouponExpiredByDays(
+  coupon: UserCoupon,
+  nowMs: number = Date.now()
+): boolean {
+  const raw = coupon as unknown as {
+    expiresAt?: string | null;
+    expires_at?: string | null;
+    createdAt?: string | null;
+    created_at?: string | null;
+  };
+
+  if (raw.expiresAt || raw.expires_at) {
+    const expMs = new Date(String(raw.expiresAt ?? raw.expires_at)).getTime();
+    if (!Number.isNaN(expMs)) {
+      return nowMs > expMs;
+    }
+  }
+
+  const baseDate = raw.createdAt ?? raw.created_at;
+  if (baseDate) {
+    const createdMs = new Date(String(baseDate)).getTime();
+    if (!Number.isNaN(createdMs)) {
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      return nowMs > createdMs + thirtyDaysMs;
+    }
+  }
+
+  return false;
+}
+
+function hasSeenWelcomeCouponToast(userId: string): boolean {
+  if (typeof window === "undefined" || !userId) return false;
+  try {
+    return (
+      window.localStorage.getItem(`${WELCOME_COUPON_TOAST_SEEN_PREFIX}${userId}`) ===
+      "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function markWelcomeCouponToastSeen(userId: string): void {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    window.localStorage.setItem(
+      `${WELCOME_COUPON_TOAST_SEEN_PREFIX}${userId}`,
+      "1"
+    );
+  } catch {
+    // ignora erro de storage
+  }
+}
+
 function getOrderTotalAmount(order: OrderRecord | undefined): number {
   if (!order) return 0;
   const candidate =
@@ -198,10 +253,38 @@ function getOrderTotalAmount(order: OrderRecord | undefined): number {
   return Math.max(0, itemsSum + shippingValue);
 }
 
+function getXpMultiplierByPaymentMethod(order: OrderRecord | undefined): number {
+  if (!order) return 1;
+  const rawMethod = String(
+    (
+      order as unknown as {
+        paymentMethod?: string;
+        payment_method?: string;
+      }
+    ).paymentMethod ??
+      (
+        order as unknown as {
+          paymentMethod?: string;
+          payment_method?: string;
+        }
+      ).payment_method ??
+      ""
+  )
+    .trim()
+    .toLowerCase();
+
+  if (rawMethod === "pix") {
+    return 2;
+  }
+
+  return 1;
+}
+
 function calculateOrderXp(order: OrderRecord | undefined): number {
   const total = getOrderTotalAmount(order);
   if (!Number.isFinite(total) || total <= 0) return 0;
-  return Math.round(total);
+  const multiplier = getXpMultiplierByPaymentMethod(order);
+  return Math.round(total * multiplier);
 }
 
 function isOrderPaid(order: OrderRecord | undefined): boolean {
@@ -1061,6 +1144,7 @@ export function App() {
         (c) =>
           c.status === "available" &&
           c.type === "discount" &&
+          !isCouponExpiredByDays(c) &&
           (!c.firstPurchaseOnly || !hasCompletedFirstPurchase)
       ),
     [userCoupons, hasCompletedFirstPurchase]
@@ -1069,7 +1153,10 @@ export function App() {
   const availableShippingCoupons = useMemo(
     () =>
       userCoupons.filter(
-        (c) => c.status === "available" && c.type === "shipping"
+        (c) =>
+          c.status === "available" &&
+          c.type === "shipping" &&
+          !isCouponExpiredByDays(c)
       ),
     [userCoupons]
   );
@@ -1085,6 +1172,49 @@ export function App() {
     setStoreReviews(loadedReviews);
   };
 
+  const syncWelcomeCouponForUser = useCallback(
+    async (userId: string, options?: { showToastIfAvailable?: boolean }) => {
+      const cleanId = String(userId || "").trim();
+      if (!cleanId) return [] as UserCoupon[];
+
+      const grantedOrList = await grantWelcomeSignupCoupon(cleanId);
+      const list = Array.isArray(grantedOrList) ? grantedOrList : [];
+
+      setUserCoupons((prev) => {
+        if (list.length === 0) return prev;
+        const byId = new Map<string, UserCoupon>();
+        for (const item of prev) byId.set(item.id, item);
+        for (const item of list) byId.set(item.id, item);
+        return Array.from(byId.values());
+      });
+
+      const validWelcomeCoupons = list.filter(
+        (c) =>
+          c.status === "available" &&
+          c.type === "discount" &&
+          !isCouponExpiredByDays(c)
+      );
+
+      if (
+        options?.showToastIfAvailable &&
+        validWelcomeCoupons.length > 0 &&
+        !hasSeenWelcomeCouponToast(cleanId)
+      ) {
+        markWelcomeCouponToastSeen(cleanId);
+        setCouponToastQueue((prev) => {
+          const existingIds = new Set(prev.map((x) => x.id));
+          const fresh = validWelcomeCoupons.filter(
+            (c) => !existingIds.has(c.id)
+          );
+          return fresh.length > 0 ? [...prev, ...fresh] : prev;
+        });
+      }
+
+      return list;
+    },
+    []
+  );
+
   const syncUserCouponsForLevel = async (
     userId: string,
     levelValue: number
@@ -1094,8 +1224,11 @@ export function App() {
       levelValue
     );
     setUserCoupons(coupons);
-    if (newlyGranted.length > 0) {
-      setCouponToastQueue((prev) => [...prev, ...newlyGranted]);
+    const validNewlyGranted = newlyGranted.filter(
+      (c) => !isCouponExpiredByDays(c)
+    );
+    if (validNewlyGranted.length > 0) {
+      setCouponToastQueue((prev) => [...prev, ...validNewlyGranted]);
     }
   };
 
@@ -1105,7 +1238,7 @@ export function App() {
     try {
       const result = await grantInstagramFollowCoupon(currentUser.id);
       setUserCoupons(result.coupons);
-      if (result.grantedCoupon) {
+      if (result.grantedCoupon && !isCouponExpiredByDays(result.grantedCoupon)) {
         setCouponToastQueue((prev) => [...prev, result.grantedCoupon!]);
       }
     } finally {
@@ -1319,6 +1452,9 @@ export function App() {
         const [unread, subscribed] = await Promise.all([
           fetchAllUnreadNotifications(loadedUser.id),
           isPushSubscribedOnDevice(),
+          syncWelcomeCouponForUser(loadedUser.id, {
+            showToastIfAvailable: true,
+          }),
           fetchMyLevelProfile(loadedUser.id),
           refreshAcceptedFriendsCount(loadedUser.id),
         ]);
@@ -1339,7 +1475,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [refreshAcceptedFriendsCount]);
+  }, [refreshAcceptedFriendsCount, syncWelcomeCouponForUser]);
 
   useEffect(() => {
     if (!currentUser || isAdmin || typeof window === "undefined") return;
@@ -2028,6 +2164,7 @@ export function App() {
           db.getArtsEngagement(res.user.id),
           fetchAllUnreadNotifications(res.user.id),
           isPushSubscribedOnDevice(),
+          syncWelcomeCouponForUser(res.user.id, { showToastIfAvailable: true }),
           fetchMyLevelProfile(res.user.id),
           refreshAcceptedFriendsCount(res.user.id),
         ]);
@@ -2056,17 +2193,20 @@ export function App() {
           db.getOrdersByUser(res.user.id),
           db.getArtsEngagement(res.user.id),
           isPushSubscribedOnDevice(),
-          grantWelcomeSignupCoupon(res.user.id),
+          syncWelcomeCouponForUser(res.user.id, { showToastIfAvailable: false }),
           fetchMyLevelProfile(res.user.id),
           refreshAcceptedFriendsCount(res.user.id),
         ]);
       setCartItems(userCart);
       setOrders(userOrders);
-      setUserCoupons(welcomeCoupons);
       const welcomeAvailable = welcomeCoupons.filter(
-        (c) => c.status === "available"
+        (c) =>
+          c.status === "available" &&
+          c.type === "discount" &&
+          !isCouponExpiredByDays(c)
       );
       if (welcomeAvailable.length > 0) {
+        markWelcomeCouponToastSeen(res.user.id);
         setCouponToastQueue((prev) => [...prev, ...welcomeAvailable]);
       }
       applyEngagementState(engagement);
