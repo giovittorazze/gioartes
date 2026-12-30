@@ -26,7 +26,8 @@ export type XpActionKey =
   | "reply_comment"
   | "like_comment"
   | "purchase_approved"
-  | "purchase_refunded";
+  | "purchase_refunded"
+  | "daily_checkin";
 
 interface AwardXpRpcRow {
   awarded?: boolean;
@@ -68,6 +69,7 @@ export async function grantXpForAction(
     like_comment: LIKE_COMMENT_XP_AMOUNT,
     purchase_approved: Math.abs(customAmount),
     purchase_refunded: -Math.abs(customAmount),
+    daily_checkin: Math.abs(customAmount),
   };
 
   const xpAmount = amountMap[action];
@@ -145,6 +147,16 @@ export async function grantXpForAction(
       titleToastText = `Compra aprovada (+${xpAmount} EXP) • Subiu para o Nível ${newLevel} (${frame.name})!${badgesText}`;
     } else {
       titleToastText = `Compra aprovada! Você ganhou +${xpAmount} EXP`;
+    }
+  } else if (action === "daily_checkin") {
+    if (leveledUp && newLevel > oldLevel) {
+      const badgesText =
+        newlyUnlocked.length > 0
+          ? ` | Novo título: ${newlyUnlocked.map((b) => b.title).join(", ")}`
+          : "";
+      titleToastText = `Check-in diário (+${xpAmount} EXP) • Subiu para o Nível ${newLevel} (${frame.name})!${badgesText}`;
+    } else {
+      titleToastText = `Check-in diário! Você ganhou +${xpAmount} EXP`;
     }
   } else if (leveledUp && newLevel > oldLevel) {
     const badgesText =

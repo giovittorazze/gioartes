@@ -17,6 +17,7 @@ import {
 } from "./components/CartDrawerModal";
 import { CouponToast } from "./components/CouponToast";
 import { CouponsModal } from "./components/CouponsModal";
+import { DailyCheckInModal } from "./components/DailyCheckInModal";
 import { LevelToast } from "./components/LevelToast";
 import { OrdersModal } from "./components/OrdersModal";
 import { PostCommentsSection } from "./components/PostCommentsSection";
@@ -27,6 +28,13 @@ import {
   notifyProfileUpdated,
   VisitedUserProfilePage,
 } from "./pages/VisitedUserProfilePage";
+import {
+  canCheckInToday,
+  fetchCheckInState,
+  getLocalDateKey,
+  performDailyCheckIn,
+  type CheckInState,
+} from "./services/checkInService";
 import { resolveArtShippingSpec } from "./services/correiosShipping";
 import {
   calculateAppliedCoupons,
@@ -799,6 +807,11 @@ async function mapPendingFriendRequestsToNotifications(
 }
 
 export function App() {
+  const [checkInState, setCheckInState] = useState<CheckInState | null>(null);
+  const [checkInModalOpen, setCheckInModalOpen] = useState(false);
+  const [checkInSubmitting, setCheckInSubmitting] = useState(false);
+  const [checkInFeedback, setCheckInFeedback] = useState<string | null>(null);
+
   const [adminNotifyModalOpen, setAdminNotifyModalOpen] = useState(false);
   const [adminShippingModalOpen, setAdminShippingModalOpen] = useState(false);
 
@@ -945,6 +958,66 @@ export function App() {
       (a, b) =>
         String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
     );
+  };
+
+  useEffect(() => {
+    if (!currentUser || isAdmin) {
+      setCheckInState(null);
+      setCheckInModalOpen(false);
+      return;
+    }
+
+    let active = true;
+    const checkNow = async (openIfAvailable: boolean) => {
+      const state = await fetchCheckInState(currentUser.id);
+      if (!active) return;
+      setCheckInState(state);
+      if (openIfAvailable && canCheckInToday(state)) {
+        setCheckInFeedback(null);
+        setCheckInModalOpen(true);
+      }
+    };
+
+    void checkNow(true);
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void checkNow(true);
+      }
+    }, 60_000);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [currentUser, isAdmin]);
+
+  const handlePerformCheckIn = async () => {
+    if (!currentUser || checkInSubmitting) return;
+    setCheckInSubmitting(true);
+    try {
+      const res = await performDailyCheckIn(currentUser.id);
+      setCheckInState(res.state);
+      if (res.ok && res.xpEarned > 0) {
+        setCheckInFeedback(
+          `Check-in feito! Você ganhou +${res.xpEarned} EXP (sequência: ${
+            res.state.streakDays
+          } ${res.state.streakDays === 1 ? "dia" : "dias"}).`
+        );
+        const todayKey = getLocalDateKey();
+        const xpRes = await grantXpForAction(
+          currentUser.id,
+          "daily_checkin",
+          `checkin_${currentUser.id}_${todayKey}`,
+          res.xpEarned
+        );
+        handleXpFeedback(xpRes);
+      } else if (res.message) {
+        setCheckInFeedback(res.message);
+      }
+    } finally {
+      setCheckInSubmitting(false);
+    }
   };
 
   useEffect(() => {
@@ -2042,6 +2115,9 @@ export function App() {
     setUserLevel(0);
     setRightXpToast(null);
     setVisitedProfileUserId(null);
+    setCheckInState(null);
+    setCheckInModalOpen(false);
+    setCheckInFeedback(null);
     const engagement = await db.getArtsEngagement(null);
     applyEngagementState(engagement);
   };
@@ -2251,6 +2327,21 @@ export function App() {
                         }}
                       >
                         Perfil de usuário
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="user-dropdown-item"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setCheckInFeedback(null);
+                          setCheckInModalOpen(true);
+                        }}
+                      >
+                        Check-in diário{" "}
+                        {checkInState && canCheckInToday(checkInState)
+                          ? "• Disponível"
+                          : ""}
                       </button>
                       <button
                         type="button"
@@ -2868,6 +2959,15 @@ export function App() {
           setAccountModalOpen(true);
         }}
         onClose={() => setCouponsModalOpen(false)}
+      />
+
+      <DailyCheckInModal
+        isOpen={checkInModalOpen}
+        state={checkInState}
+        submitting={checkInSubmitting}
+        feedbackMessage={checkInFeedback}
+        onCheckIn={handlePerformCheckIn}
+        onClose={() => setCheckInModalOpen(false)}
       />
 
       <OrdersModal

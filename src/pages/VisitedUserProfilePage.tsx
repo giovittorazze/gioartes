@@ -1341,19 +1341,19 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          flex: 0 0 26px;
-          width: 26px !important;
-          min-width: 26px !important;
-          max-width: 26px !important;
-          height: 26px !important;
-          min-height: 26px !important;
-          max-height: 26px !important;
-          margin-right: 4px !important;
+          flex: 0 0 28px;
+          width: 28px !important;
+          min-width: 28px !important;
+          max-width: 28px !important;
+          height: 28px !important;
+          min-height: 28px !important;
+          max-height: 28px !important;
+          margin-right: 6px !important;
           overflow: visible !important;
           z-index: 1;
         }
         .friend-list-avatar-shrink > * {
-          transform: scale(0.66) !important;
+          transform: scale(0.99) !important;
           transform-origin: center center !important;
           visibility: visible !important;
           opacity: 1 !important;
@@ -1383,7 +1383,7 @@ export const VisitedUserProfilePage: React.FC<VisitedUserProfilePageProps> = ({
             overflow: visible !important;
           }
           .friend-list-avatar-shrink > * {
-            transform: scale(0.72) !important;
+            transform: scale(0.36) !important;
             transform-origin: center center !important;
             visibility: visible !important;
             opacity: 1 !important;
