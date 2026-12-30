@@ -1,31 +1,42 @@
-import { supabase } from "./supabase";
+import { supabase } from "./supabaseClient";
 
-export interface CheckInState {
-  userId: string;
-  lastCheckInDate: string | null; // formato YYYY-MM-DD (horário local)
-  streakDays: number; // total consecutivo acumulado
-  cycleDay: number; // 1 a 7 (dia dentro da semana atual)
-  weekIndex: number; // 0 = 1ª semana (+15), 1 = 2ª semana (+18), 2 = 3ª semana (+21)...
+export interface CheckInDayPreview {
+  day: number;
+  xp: number;
+  status: "claimed" | "today" | "waiting";
+  isSeventhDay: boolean;
 }
 
-export interface CheckInRewardPreview {
-  day: number; // 1 a 7
-  xp: number;
-  isSeventhDay: boolean;
-  status: "claimed" | "today" | "upcoming";
+export interface NextCheckInPreview {
+  nextWeekIndex: number;
+  nextXp: number;
+  alreadyCheckedIn: boolean;
+  days: CheckInDayPreview[];
+}
+
+export interface CheckInState {
+  lastCheckInDate: string | null;
+  streakDays: number;
+  totalCheckIns: number;
+  checkedInToday: boolean;
+  recentDates: string[];
 }
 
 export interface PerformCheckInResult {
   ok: boolean;
-  alreadyCheckedIn: boolean;
-  xpEarned: number;
   state: CheckInState;
+  xpEarned: number;
   message?: string;
 }
 
-const STORAGE_PREFIX = "gioartes_daily_checkin_";
+interface DbCheckInRow {
+  user_id: string;
+  check_in_date: string;
+  streak_days: number;
+  xp_earned: number;
+  created_at: string;
+}
 
-/** Retorna a data local no formato YYYY-MM-DD (vira exatamente às 00:00 local). */
 export function getLocalDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -33,237 +44,215 @@ export function getLocalDateKey(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Diferença em dias inteiros entre duas datas YYYY-MM-DD. */
-function diffDays(fromKey: string, toKey: string): number {
-  const [fy, fm, fd] = fromKey.split("-").map(Number);
-  const [ty, tm, td] = toKey.split("-").map(Number);
-  const fromUtc = Date.UTC(fy, fm - 1, fd);
-  const toUtc = Date.UTC(ty, tm - 1, td);
-  return Math.round((toUtc - fromUtc) / 86_400_000);
+function parseDateKeyToUtcMs(dateKey: string): number {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return Date.UTC(y || 1970, (m || 1) - 1, d || 1);
 }
 
-/** Calcula o EXP de um dia (1..7) considerando a semana atual (weekIndex começa em 0). */
-export function getXpForDay(dayInCycle: number, weekIndex: number): number {
-  const safeWeek = Math.max(0, Math.floor(weekIndex));
-  if (dayInCycle >= 7) {
+function getPreviousDateKey(dateKey: string): string {
+  const ms = parseDateKeyToUtcMs(dateKey) - 24 * 60 * 60 * 1000;
+  const dt = new Date(ms);
+  const year = dt.getUTCFullYear();
+  const month = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(dt.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function calculateDayXp(dayInWeek: number, weekIndex: number): number {
+  const safeWeek = Math.max(0, weekIndex);
+  if (dayInWeek === 7) {
     return 15 + safeWeek * 3;
   }
-  return Math.max(1, Math.min(6, Math.floor(dayInCycle)));
+  return 10 + (dayInWeek - 1) * 2 + safeWeek * 2;
 }
 
-function readLocalState(userId: string): CheckInState | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${userId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CheckInState>;
-    return {
-      userId,
-      lastCheckInDate: parsed.lastCheckInDate ?? null,
-      streakDays: Math.max(0, Number(parsed.streakDays ?? 0)),
-      cycleDay: Math.max(0, Math.min(7, Number(parsed.cycleDay ?? 0))),
-      weekIndex: Math.max(0, Number(parsed.weekIndex ?? 0)),
-    };
-  } catch {
-    return null;
-  }
-}
+function calculateConsecutiveStreak(
+  datesDesc: string[],
+  todayKey: string
+): { streakDays: number; checkedInToday: boolean } {
+  const uniqueDates = new Set(datesDesc.filter(Boolean));
+  const checkedInToday = uniqueDates.has(todayKey);
+  const yesterdayKey = getPreviousDateKey(todayKey);
 
-function writeLocalState(state: CheckInState): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(
-      `${STORAGE_PREFIX}${state.userId}`,
-      JSON.stringify(state)
-    );
-  } catch {
-    // ignora caso storage esteja bloqueado
-  }
-}
-
-/** Carrega o estado de check-in do usuário (tenta Supabase e faz fallback no localStorage). */
-export async function fetchCheckInState(userId: string): Promise<CheckInState> {
-  const fallback: CheckInState =
-    readLocalState(userId) ?? {
-      userId,
-      lastCheckInDate: null,
-      streakDays: 0,
-      cycleDay: 0,
-      weekIndex: 0,
-    };
-
-  try {
-    const { data, error } = await supabase
-      .from("daily_checkins")
-      .select("user_id, last_checkin_date, streak_days, cycle_day, week_index")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (!error && data) {
-      const synced: CheckInState = {
-        userId: String(data.user_id),
-        lastCheckInDate: data.last_checkin_date
-          ? String(data.last_checkin_date)
-          : null,
-        streakDays: Math.max(0, Number(data.streak_days ?? 0)),
-        cycleDay: Math.max(0, Math.min(7, Number(data.cycle_day ?? 0))),
-        weekIndex: Math.max(0, Number(data.week_index ?? 0)),
-      };
-      writeLocalState(synced);
-      return synced;
-    }
-  } catch {
-    // usa fallback local se a tabela ainda não existir
+  let cursorKey: string | null = null;
+  if (checkedInToday) {
+    cursorKey = todayKey;
+  } else if (uniqueDates.has(yesterdayKey)) {
+    cursorKey = yesterdayKey;
   }
 
-  return fallback;
+  if (!cursorKey) {
+    return { streakDays: 0, checkedInToday: false };
+  }
+
+  let streak = 0;
+  while (cursorKey && uniqueDates.has(cursorKey)) {
+    streak += 1;
+    cursorKey = getPreviousDateKey(cursorKey);
+  }
+
+  return { streakDays: streak, checkedInToday };
 }
 
-/** Verifica se o usuário ainda pode fazer check-in hoje (após 00:00). */
-export function canCheckInToday(
-  state: CheckInState,
-  now: Date = new Date()
-): boolean {
-  const todayKey = getLocalDateKey(now);
+export function canCheckInToday(state: CheckInState | null): boolean {
+  if (!state) return false;
+  const todayKey = getLocalDateKey();
   return state.lastCheckInDate !== todayKey;
 }
 
-/**
- * Calcula qual será o próximo estado caso o usuário faça check-in hoje.
- * Não altera o banco; serve para mostrar a prévia visual no modal.
- */
-export function getNextCheckInPreview(
-  state: CheckInState,
-  now: Date = new Date()
-): {
-  alreadyCheckedIn: boolean;
-  nextCycleDay: number;
-  nextWeekIndex: number;
-  nextStreakDays: number;
-  nextXp: number;
-  days: CheckInRewardPreview[];
-} {
-  const todayKey = getLocalDateKey(now);
+export function getNextCheckInPreview(state: CheckInState): NextCheckInPreview {
+  const todayKey = getLocalDateKey();
   const alreadyCheckedIn = state.lastCheckInDate === todayKey;
 
-  if (alreadyCheckedIn) {
-    const currentDay = Math.max(1, state.cycleDay || 1);
-    const currentWeek = Math.max(0, state.weekIndex);
-    const days: CheckInRewardPreview[] = Array.from({ length: 7 }, (_, i) => {
-      const day = i + 1;
-      return {
-        day,
-        xp: getXpForDay(day, currentWeek),
-        isSeventhDay: day === 7,
-        status: day <= currentDay ? "claimed" : "upcoming",
-      };
-    });
+  const currentStreak = Math.max(0, Number(state.streakDays || 0));
+  const activeDayNumber = alreadyCheckedIn
+    ? Math.max(1, currentStreak)
+    : currentStreak + 1;
 
-    return {
-      alreadyCheckedIn: true,
-      nextCycleDay: currentDay,
-      nextWeekIndex: currentWeek,
-      nextStreakDays: state.streakDays,
-      nextXp: getXpForDay(currentDay, currentWeek),
-      days,
-    };
-  }
+  const zeroBasedIndex = activeDayNumber - 1;
+  const nextWeekIndex = Math.floor(zeroBasedIndex / 7);
+  const dayInCurrentWeek = (zeroBasedIndex % 7) + 1;
 
-  let nextStreakDays = 1;
-  let nextCycleDay = 1;
-  let nextWeekIndex = 0;
+  const days: CheckInDayPreview[] = Array.from({ length: 7 }, (_, idx) => {
+    const dayNum = idx + 1;
+    let status: "claimed" | "today" | "waiting" = "waiting";
 
-  if (state.lastCheckInDate) {
-    const gap = diffDays(state.lastCheckInDate, todayKey);
-    if (gap === 1) {
-      // Manteve a sequência diária!
-      nextStreakDays = state.streakDays + 1;
-      if (state.cycleDay >= 7) {
-        // Chegou no dia 8: reseta para Dia 1 e avança a semana (+3 EXP no próximo Dia 7)
-        nextCycleDay = 1;
-        nextWeekIndex = state.weekIndex + 1;
-      } else {
-        nextCycleDay = state.cycleDay + 1;
-        nextWeekIndex = state.weekIndex;
-      }
+    if (dayNum < dayInCurrentWeek) {
+      status = "claimed";
+    } else if (dayNum === dayInCurrentWeek) {
+      status = "today";
+    } else {
+      status = "waiting";
     }
-    // Se gap > 1, quebrou a sequência -> volta para Dia 1 e Semana 1 (weekIndex = 0)
-  }
 
-  const nextXp = getXpForDay(nextCycleDay, nextWeekIndex);
-  const days: CheckInRewardPreview[] = Array.from({ length: 7 }, (_, i) => {
-    const day = i + 1;
-    let status: "claimed" | "today" | "upcoming" = "upcoming";
-    if (day < nextCycleDay) status = "claimed";
-    if (day === nextCycleDay) status = "today";
     return {
-      day,
-      xp: getXpForDay(day, nextWeekIndex),
-      isSeventhDay: day === 7,
+      day: dayNum,
+      xp: calculateDayXp(dayNum, nextWeekIndex),
       status,
+      isSeventhDay: dayNum === 7,
     };
   });
 
+  const nextXp = calculateDayXp(dayInCurrentWeek, nextWeekIndex);
+
   return {
-    alreadyCheckedIn: false,
-    nextCycleDay,
     nextWeekIndex,
-    nextStreakDays,
     nextXp,
+    alreadyCheckedIn,
     days,
   };
 }
 
-/** Realiza o check-in diário do usuário e salva no Supabase + localStorage. */
-export async function performDailyCheckIn(
-  userId: string,
-  now: Date = new Date()
-): Promise<PerformCheckInResult> {
-  const current = await fetchCheckInState(userId);
-  const preview = getNextCheckInPreview(current, now);
+export async function fetchCheckInState(userId: string): Promise<CheckInState> {
+  const cleanId = String(userId || "").trim();
+  const emptyState: CheckInState = {
+    lastCheckInDate: null,
+    streakDays: 0,
+    totalCheckIns: 0,
+    checkedInToday: false,
+    recentDates: [],
+  };
 
-  if (preview.alreadyCheckedIn) {
+  if (!cleanId) return emptyState;
+
+  const { data, error, count } = await supabase
+    .from("user_check_ins")
+    .select("user_id, check_in_date, streak_days, xp_earned, created_at", {
+      count: "exact",
+    })
+    .eq("user_id", cleanId)
+    .order("check_in_date", { ascending: false })
+    .limit(60);
+
+  if (error || !Array.isArray(data) || data.length === 0) {
+    if (error) {
+      console.error("Erro ao buscar check-ins no Supabase:", error);
+    }
+    return emptyState;
+  }
+
+  const rows = data as DbCheckInRow[];
+  const datesDesc = rows.map((r) => r.check_in_date).filter(Boolean);
+  const latestDate = datesDesc[0] ?? null;
+  const todayKey = getLocalDateKey();
+  const { streakDays, checkedInToday } = calculateConsecutiveStreak(
+    datesDesc,
+    todayKey
+  );
+
+  return {
+    lastCheckInDate: latestDate,
+    streakDays,
+    totalCheckIns: typeof count === "number" ? count : rows.length,
+    checkedInToday,
+    recentDates: datesDesc,
+  };
+}
+
+export async function performDailyCheckIn(
+  userId: string
+): Promise<PerformCheckInResult> {
+  const cleanId = String(userId || "").trim();
+  const currentState = await fetchCheckInState(cleanId);
+
+  if (!cleanId) {
     return {
       ok: false,
-      alreadyCheckedIn: true,
+      state: currentState,
       xpEarned: 0,
-      state: current,
-      message: "Você já realizou o check-in de hoje!",
+      message: "Utilizador inválido para check-in.",
     };
   }
 
-  const todayKey = getLocalDateKey(now);
-  const nextState: CheckInState = {
-    userId,
-    lastCheckInDate: todayKey,
-    streakDays: preview.nextStreakDays,
-    cycleDay: preview.nextCycleDay,
-    weekIndex: preview.nextWeekIndex,
-  };
-
-  writeLocalState(nextState);
-
-  try {
-    await supabase.from("daily_checkins").upsert(
-      {
-        user_id: userId,
-        last_checkin_date: todayKey,
-        streak_days: nextState.streakDays,
-        cycle_day: nextState.cycleDay,
-        week_index: nextState.weekIndex,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" }
-    );
-  } catch {
-    // já está salvo localmente
+  const todayKey = getLocalDateKey();
+  if (currentState.lastCheckInDate === todayKey) {
+    return {
+      ok: false,
+      state: currentState,
+      xpEarned: 0,
+      message: "Já fizeste o check-in hoje!",
+    };
   }
 
+  const nextStreak = currentState.streakDays + 1;
+  const zeroBasedIndex = nextStreak - 1;
+  const nextWeekIndex = Math.floor(zeroBasedIndex / 7);
+  const dayInCurrentWeek = (zeroBasedIndex % 7) + 1;
+  const xpEarned = calculateDayXp(dayInCurrentWeek, nextWeekIndex);
+
+  const { error } = await supabase.from("user_check_ins").insert({
+    user_id: cleanId,
+    check_in_date: todayKey,
+    streak_days: nextStreak,
+    xp_earned: xpEarned,
+  });
+
+  if (error) {
+    if (error.code === "23505") {
+      const refreshed = await fetchCheckInState(cleanId);
+      return {
+        ok: false,
+        state: refreshed,
+        xpEarned: 0,
+        message: "Já fizeste o check-in hoje!",
+      };
+    }
+
+    console.error("Erro ao registar check-in no Supabase:", error);
+    return {
+      ok: false,
+      state: currentState,
+      xpEarned: 0,
+      message:
+        "Não foi possível registar o check-in no servidor. Tenta novamente.",
+    };
+  }
+
+  const updatedState = await fetchCheckInState(cleanId);
   return {
     ok: true,
-    alreadyCheckedIn: false,
-    xpEarned: preview.nextXp,
-    state: nextState,
-    message: `Check-in realizado! +${preview.nextXp} EXP`,
+    state: updatedState,
+    xpEarned,
+    message: `Check-in realizado! +${xpEarned} EXP.`,
   };
 }
