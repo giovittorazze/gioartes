@@ -83,6 +83,11 @@ import type {
   UserProfileUpdateInput,
   UserRegistrationInput,
 } from "./types/shop";
+import {
+  FirstVisitPromoModal,
+  markWelcomePromoAsSeen,
+} from "./components/FirstVisitPromoModal";
+
 
 const assetUrl = (path: string) =>
   `${import.meta.env.BASE_URL}${path.replace(/^\/+/, "")}`;
@@ -1138,19 +1143,6 @@ export function App() {
   );
 
   const availableDiscountCoupons = useMemo(() => {
-    console.log("[CHECKOUT_COUPONS]", {
-      hasCompletedFirstPurchase,
-      allCoupons: userCoupons.map((c) => ({
-        id: c.id,
-        sourceKey: c.sourceKey,
-        type: c.type,
-        status: c.status,
-        firstPurchaseOnly: c.firstPurchaseOnly,
-        createdAt: c.createdAt,
-        expired: isCouponExpiredByDays(c),
-      })),
-    });
-
     return userCoupons.filter(
       (c) =>
         c.status === "available" &&
@@ -1159,6 +1151,7 @@ export function App() {
         (!c.firstPurchaseOnly || !hasCompletedFirstPurchase)
     );
   }, [userCoupons, hasCompletedFirstPurchase]);
+
 
   const availableShippingCoupons = useMemo(
     () =>
@@ -2199,6 +2192,7 @@ export function App() {
   const handleRegister = async (data: UserRegistrationInput) => {
     const res = await db.registerUser(data);
     if (res.ok && res.user) {
+      markWelcomePromoAsSeen();
       setIsAdmin(false);
       setCurrentUser(res.user);
       await markNotificationsAsSeen(res.user.id);
@@ -2229,6 +2223,7 @@ export function App() {
     }
     return { ok: res.ok, message: res.message };
   };
+
 
   const handleUpdateProfile = async (data: UserProfileUpdateInput) => {
     if (!currentUser) return { ok: false, message: "Usuário não logado." };
@@ -3372,6 +3367,25 @@ export function App() {
         onDismiss={() => setRightXpToast(null)}
       />
       <LevelToast feedback={xpToast} onClose={() => setXpToast(null)} />
+      <CouponToast
+        coupons={couponToastQueue}
+        onDismiss={() => setCouponToastQueue([])}
+        onOpenCouponsModal={() => setCouponsModalOpen(true)}
+      />
+      <RightXpToast
+        toast={rightXpToast}
+        onDismiss={() => setRightXpToast(null)}
+      />
+      <LevelToast feedback={xpToast} onClose={() => setXpToast(null)} />
+
+      <FirstVisitPromoModal
+        imageSrc={assetUrl("/desconto_primeira_compra.png")}
+        isLoggedIn={Boolean(currentUser || isAdmin)}
+        onOpenRegister={() => {
+          setAccountModalMode("register");
+          setAccountModalOpen(true);
+        }}
+      />
     </div>
   );
 }
