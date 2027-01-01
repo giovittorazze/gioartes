@@ -9,14 +9,10 @@ import { getActiveBadgeForUser } from "../pages/VisitedUserProfilePage";
 import type { AtelierPost } from "../types/atelier";
 
 export const ADMIN_USER_IDS = new Set<string>([
-  // Cole aqui o seu UUID do Supabase Auth / profiles.id, ex.:
-  // "11111111-1111-1111-1111-111111111111",
   "usr_1798133597018_e8yxz",
 ]);
 
 export const ADMIN_EMAILS = new Set<string>([
-  // Cole aqui o seu e-mail de administrador em minúsculas, ex.:
-  // "seu-email@dominio.com",
   "gvittorazze@icloud.com"
 ]);
 
@@ -118,9 +114,17 @@ interface AuthorProfileMeta {
   level: number;
 }
 
+type AtelierMediaItem = AtelierPost["media"][number] & {
+  type: "image" | "video" | "vimeo" | string;
+  src: string;
+  alt?: string;
+  hash?: string;
+  poster?: string;
+};
+
 interface AtelierLightboxState {
   postTitle: string;
-  items: AtelierPost["media"];
+  items: AtelierMediaItem[];
   index: number;
 }
 
@@ -148,6 +152,48 @@ function containsLink(text: string): boolean {
   const normalized = (text || "").trim();
   if (!normalized) return false;
   return LINK_REGEX.test(normalized);
+}
+
+function extractVimeoId(urlOrId: string): string | null {
+  const trimmed = String(urlOrId || "").trim();
+  if (!trimmed) return null;
+  if (/^\d+$/.test(trimmed)) return trimmed;
+
+  const match = trimmed.match(
+    /(?:vimeo\.com\/(?:video\/|channels\/[^/]+\/|groups\/[^/]+\/videos\/|album\/\d+\/video\/|ondemand\/[^/]+\/)?)(\d+)/i
+  );
+  return match?.[1] ?? null;
+}
+
+function getVimeoEmbedUrl(
+  urlOrId: string,
+  options?: { hash?: string; autoplay?: boolean }
+): string | null {
+  const trimmed = String(urlOrId || "").trim();
+  const id = extractVimeoId(trimmed);
+  if (!id) return null;
+
+  let hash = options?.hash?.trim() || "";
+  if (!hash && trimmed.includes("?")) {
+    try {
+      const parsed = new URL(trimmed);
+      hash = parsed.searchParams.get("h") || "";
+    } catch {
+      // ignora URL inválida ao ler query
+    }
+  }
+
+  const params = new URLSearchParams();
+  if (hash) params.set("h", hash);
+  params.set("dnt", "1");
+  if (options?.autoplay) {
+    params.set("autoplay", "1");
+  }
+
+  const queryString = params.toString();
+  return `https://player.vimeo.com/video/${id}${
+    queryString ? `?${queryString}` : ""
+  }`;
 }
 
 export function formatFullDateAndTime(iso?: string | null): string {
@@ -267,6 +313,60 @@ export function AtelierFeed({
   const [busyPostId, setBusyPostId] = useState<string | null>(null);
   const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<AtelierLightboxState | null>(null);
+  const [vimeoThumbnails, setVimeoThumbnails] = useState<Record<string, string>>(
+    {}
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    const vimeoItems = posts.flatMap((post) =>
+      (post.media as AtelierMediaItem[])
+        .filter((m) => m.type === "vimeo" && m.src)
+        .map((m) => ({
+          key: `${String(post.id)}:${String(m.id)}`,
+          src: m.src,
+          poster: m.poster,
+        }))
+    );
+
+    if (vimeoItems.length === 0) return;
+
+    (async () => {
+      const entries = await Promise.all(
+        vimeoItems.map(async (item) => {
+          if (item.poster) {
+            return [item.key, item.poster] as const;
+          }
+          try {
+            const endpoint = `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(
+              item.src
+            )}&width=1280`;
+            const res = await fetch(endpoint);
+            if (!res.ok) return [item.key, ""] as const;
+            const data = (await res.json()) as { thumbnail_url?: string };
+            return [item.key, String(data.thumbnail_url || "")] as const;
+          } catch {
+            return [item.key, ""] as const;
+          }
+        })
+      );
+
+      if (!active) return;
+
+      setVimeoThumbnails((prev) => {
+        const next = { ...prev };
+        for (const [k, url] of entries) {
+          if (url) next[k] = url;
+        }
+        return next;
+      });
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [posts]);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -1211,9 +1311,13 @@ export function AtelierFeed({
               : null,
         });
 
+        const postMediaItems = post.media as AtelierMediaItem[];
+
         return (
           <article
             key={pid}
+            id={`atelier-post-${pid}`}
+            data-post-id={pid}
             className={
               isPostAuthorAdmin
                 ? "atelier-post-card admin-post-card"
@@ -1243,55 +1347,129 @@ export function AtelierFeed({
 
             <p className="atelier-post-description">{post.description}</p>
 
-            {post.media.length > 0 && (
+            {postMediaItems.length > 0 && (
               <div className="atelier-post-media-grid">
-                {post.media.map((media, mediaIdx) => (
-                  <figure key={media.id} className="atelier-post-media-item">
-                    {media.type === "video" ? (
-                      <div className="atelier-media-slot">
-                        <video src={media.src} controls playsInline />
+                {postMediaItems.map((media, mediaIdx) => {
+                  const thumbUrl =
+                    vimeoThumbnails[`${pid}:${String(media.id)}`] ||
+                    media.poster;
+
+                  return (
+                    <figure key={media.id} className="atelier-post-media-item">
+                      {media.type === "vimeo" ? (
                         <button
                           type="button"
-                          className="atelier-media-expand"
-                          aria-label={`Ampliar vídeo ${media.alt || post.title}`}
+                          className="atelier-media-slot atelier-vimeo-preview-btn"
+                          aria-label={`Assistir vídeo Vimeo ${
+                            media.alt || post.title
+                          }`}
                           onClick={() =>
                             setLightbox({
                               postTitle: post.title,
-                              items: post.media,
+                              items: postMediaItems,
+                              index: mediaIdx,
+                            })
+                          }
+                          style={{
+                            width: "100%",
+                            aspectRatio: "16 / 9",
+                            display: "block",
+                            position: "relative",
+                            padding: 0,
+                            border: 0,
+                            borderRadius: "12px",
+                            overflow: "hidden",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {thumbUrl ? (
+                            <img
+                              src={thumbUrl}
+                              alt={media.alt || post.title}
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                objectFit: "cover",
+                                display: "block",
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                background: "#111827",
+                                color: "#fff",
+                                fontSize: "1rem",
+                                fontWeight: 600,
+                              }}
+                            >
+                              ▶ Assistir vídeo no Vimeo
+                            </div>
+                          )}
+                          <span
+                            className="atelier-media-expand"
+                            aria-hidden="true"
+                          >
+                            ⤢
+                          </span>
+                        </button>
+                      ) : media.type === "video" ? (
+                        <div className="atelier-media-slot">
+                          <video src={media.src} controls playsInline />
+                          <button
+                            type="button"
+                            className="atelier-media-expand"
+                            aria-label={`Ampliar vídeo ${
+                              media.alt || post.title
+                            }`}
+                            onClick={() =>
+                              setLightbox({
+                                postTitle: post.title,
+                                items: postMediaItems,
+                                index: mediaIdx,
+                              })
+                            }
+                          >
+                            ⤢
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="atelier-media-slot"
+                          aria-label={`Ampliar foto ${
+                            media.alt || post.title
+                          }`}
+                          onClick={() =>
+                            setLightbox({
+                              postTitle: post.title,
+                              items: postMediaItems,
                               index: mediaIdx,
                             })
                           }
                         >
-                          ⤢
+                          <img
+                            src={media.src}
+                            alt={media.alt}
+                            className="atelier-media-thumb"
+                            loading="lazy"
+                          />
+                          <span
+                            className="atelier-media-expand"
+                            aria-hidden="true"
+                          >
+                            ⤢
+                          </span>
                         </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="atelier-media-slot"
-                        aria-label={`Ampliar foto ${media.alt || post.title}`}
-                        onClick={() =>
-                          setLightbox({
-                            postTitle: post.title,
-                            items: post.media,
-                            index: mediaIdx,
-                          })
-                        }
-                      >
-                        <img
-                          src={media.src}
-                          alt={media.alt}
-                          className="atelier-media-thumb"
-                          loading="lazy"
-                        />
-                        <span className="atelier-media-expand" aria-hidden="true">
-                          ⤢
-                        </span>
-                      </button>
-                    )}
-                    {media.alt && <figcaption>{media.alt}</figcaption>}
-                  </figure>
-                ))}
+                      )}
+                      {media.alt && <figcaption>{media.alt}</figcaption>}
+                    </figure>
+                  );
+                })}
               </div>
             )}
 
@@ -1388,7 +1566,36 @@ export function AtelierFeed({
             className="lightbox-stage"
             onClick={(event) => event.stopPropagation()}
           >
-            {currentLightboxItem.type === "video" ? (
+            {currentLightboxItem.type === "vimeo" ? (
+              getVimeoEmbedUrl(currentLightboxItem.src, {
+                hash: currentLightboxItem.hash,
+                autoplay: true,
+              }) ? (
+                <iframe
+                  src={
+                    getVimeoEmbedUrl(currentLightboxItem.src, {
+                      hash: currentLightboxItem.hash,
+                      autoplay: true,
+                    })!
+                  }
+                  title={currentLightboxItem.alt || lightbox.postTitle}
+                  className="lightbox-media"
+                  style={{
+                    width: "min(92vw, 960px)",
+                    aspectRatio: "16 / 9",
+                    height: "auto",
+                    border: 0,
+                    borderRadius: "12px",
+                  }}
+                  allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media"
+                  allowFullScreen
+                />
+              ) : (
+                <div className="lightbox-media" style={{ padding: 24, color: "#fff" }}>
+                  Link do Vimeo inválido: {currentLightboxItem.src}
+                </div>
+              )
+            ) : currentLightboxItem.type === "video" ? (
               <video
                 src={currentLightboxItem.src}
                 className="lightbox-media"

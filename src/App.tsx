@@ -94,7 +94,8 @@ const assetUrl = (path: string) =>
 
 type MediaEntry =
   | { type: "image"; src: string }
-  | { type: "video"; src: string; mobileSrc?: string };
+  | { type: "video"; src: string; mobileSrc?: string }
+  | { type: "vimeo"; src: string; hash?: string };
 
 type ArtItemWithMobileMedia = Omit<ArtItem, "media"> & {
   media: MediaEntry[];
@@ -126,6 +127,63 @@ interface FriendRequestRow {
 
 const MOBILE_MEDIA_QUERY = "(max-width: 768px)";
 const WELCOME_COUPON_TOAST_SEEN_PREFIX = "gioartes_welcome_coupon_toast_v1_";
+
+function getInitialPageFromUrl(): "gallery" | "atelier" {
+  if (typeof window === "undefined") return "gallery";
+  const params = new URLSearchParams(window.location.search);
+  const pageParam = params.get("page");
+  if (pageParam === "atelier") return "atelier";
+  if (window.location.hash.includes("atelier")) return "atelier";
+  return "gallery";
+}
+
+function getInitialPostIdFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const postParam = params.get("post");
+  return postParam && postParam.trim() ? postParam.trim() : null;
+}
+
+export function extractVimeoId(urlOrId: string): string | null {
+  const trimmed = String(urlOrId || "").trim();
+  if (!trimmed) return null;
+  if (/^\d+$/.test(trimmed)) return trimmed;
+
+  const match = trimmed.match(
+    /(?:vimeo\.com\/(?:video\/|channels\/[^/]+\/|groups\/[^/]+\/videos\/|album\/\d+\/video\/|ondemand\/[^/]+\/)?)(\d+)/i
+  );
+  return match?.[1] ?? null;
+}
+
+export function getVimeoEmbedUrl(
+  urlOrId: string,
+  options?: { hash?: string; autoplay?: boolean }
+): string | null {
+  const trimmed = String(urlOrId || "").trim();
+  const id = extractVimeoId(trimmed);
+  if (!id) return null;
+
+  let hash = options?.hash?.trim() || "";
+  if (!hash && trimmed.includes("?")) {
+    try {
+      const parsed = new URL(trimmed);
+      hash = parsed.searchParams.get("h") || "";
+    } catch {
+      // ignora URL inválida ao ler query
+    }
+  }
+
+  const params = new URLSearchParams();
+  if (hash) params.set("h", hash);
+  params.set("dnt", "1");
+  if (options?.autoplay) {
+    params.set("autoplay", "1");
+  }
+
+  const queryString = params.toString();
+  return `https://player.vimeo.com/video/${id}${queryString ? `?${queryString}` : ""
+    }`;
+}
 
 function getIsMobileViewport(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -247,10 +305,10 @@ function getOrderTotalAmount(order: OrderRecord | undefined): number {
 
   const itemsSum = Array.isArray(order.items)
     ? order.items.reduce(
-        (sum, item) =>
-          sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
-        0
-      )
+      (sum, item) =>
+        sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
+      0
+    )
     : 0;
   const shippingValue = Number(
     (order as unknown as { shippingValue?: number }).shippingValue ?? 0
@@ -267,13 +325,13 @@ function getXpMultiplierByPaymentMethod(order: OrderRecord | undefined): number 
         payment_method?: string;
       }
     ).paymentMethod ??
-      (
-        order as unknown as {
-          paymentMethod?: string;
-          payment_method?: string;
-        }
-      ).payment_method ??
-      ""
+    (
+      order as unknown as {
+        paymentMethod?: string;
+        payment_method?: string;
+      }
+    ).payment_method ??
+    ""
   )
     .trim()
     .toLowerCase();
@@ -712,6 +770,22 @@ type AtelierPostWithAuthor = AtelierPost & {
 const initialAtelierPosts: AtelierPostWithAuthor[] = [
   {
     id: "1",
+    title: "Finalizando o Chico Xavier (falta só o fundo agora!)",
+    userId: "usr_1798133597018_e8yxz",
+    description: "Terminei o Chico Xavier, agora só falta o fundo. Assista o processo da continuação do desenho do Chico neste vídeo inédito =D.",
+    publishedAt: "01/01/2027",
+    author: "Giovanni Vittorazze",
+    media: [
+      {
+        id: "m-vimeo-1",
+        type: "vimeo" as const,
+        src: "https://vimeo.com/1259146801?share=copy",
+        alt: "Vídeo do processo no Vimeo",
+      },
+    ],
+  },
+  {
+    id: "2",
     title: "Novo desenho em andamento do nosso amado Chico Xavier",
     userId: "usr_1798133597018_e8yxz",
     description:
@@ -738,7 +812,7 @@ const initialAtelierPosts: AtelierPostWithAuthor[] = [
         alt: "Começando o terno",
       },
     ],
-  },
+  }
 ];
 
 function CartIconSvg() {
@@ -904,7 +978,9 @@ export function App() {
   const [adminShippingModalOpen, setAdminShippingModalOpen] = useState(false);
 
   const isMobileViewport = useIsMobileViewport();
-  const [activePage, setActivePage] = useState<"gallery" | "atelier">("gallery");
+  const [activePage, setActivePage] = useState<"gallery" | "atelier">(() =>
+    getInitialPageFromUrl()
+  );
   const [atelierFocusTarget, setAtelierFocusTarget] =
     useState<AtelierCommentFocusTarget | null>(null);
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
@@ -981,6 +1057,24 @@ export function App() {
   const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
 
   useEffect(() => {
+    const targetPostId = getInitialPostIdFromUrl();
+    if (!targetPostId) return;
+
+    setActivePage("atelier");
+
+    const timer = window.setTimeout(() => {
+      const targetEl =
+        document.querySelector(`[data-post-id="${targetPostId}"]`) ||
+        document.getElementById(`atelier-post-${targetPostId}`);
+      if (targetEl instanceof HTMLElement) {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
         setAccountModalMode("reset");
@@ -1050,8 +1144,8 @@ export function App() {
     const mappedComments: AppNotificationItem[] =
       !commentRes.error && Array.isArray(commentRes.data)
         ? (commentRes.data as CommentNotificationRow[]).map(
-            mapCommentNotificationRow
-          )
+          mapCommentNotificationRow
+        )
         : [];
 
     return [...friendRequestsList, ...mappedComments, ...mappedStore].sort(
@@ -1100,8 +1194,7 @@ export function App() {
       setCheckInState(res.state);
       if (res.ok && res.xpEarned > 0) {
         setCheckInFeedback(
-          `Check-in feito! Você ganhou +${res.xpEarned} EXP (sequência: ${
-            res.state.streakDays
+          `Check-in feito! Você ganhou +${res.xpEarned} EXP (sequência: ${res.state.streakDays
           } ${res.state.streakDays === 1 ? "dia" : "dias"}).`
         );
         const todayKey = getLocalDateKey();
@@ -1432,7 +1525,7 @@ export function App() {
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => {});
+    ensureServiceWorkerRegistration().catch(() => { });
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -1673,7 +1766,7 @@ export function App() {
         const sameNameAsCurrentUser =
           currentUser &&
           post.author.trim().toLowerCase() ===
-            currentUser.fullName.trim().toLowerCase();
+          currentUser.fullName.trim().toLowerCase();
         return {
           ...post,
           userId: sameNameAsCurrentUser ? currentUser.id : undefined,
@@ -1901,9 +1994,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-          (res.ok
-            ? "Notificações ativadas neste aparelho!"
-            : "Não foi possível ativar as notificações.")
+        (res.ok
+          ? "Notificações ativadas neste aparelho!"
+          : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -1921,9 +2014,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-        (res.ok
-          ? "Notificações desativadas neste aparelho."
-          : "Não foi possível desativar as notificações.")
+      (res.ok
+        ? "Notificações desativadas neste aparelho."
+        : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -1958,24 +2051,24 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-          item.artId === art.id
-            ? { ...item, category: art.category, shippingSpec: spec }
-            : item
-        )
+        item.artId === art.id
+          ? { ...item, category: art.category, shippingSpec: spec }
+          : item
+      )
       : [
-          ...cartItems,
-          {
-            artId: art.id,
-            title: art.title,
-            price: art.price,
-            priceValue: art.priceValue,
-            cover: art.cover,
-            measures: art.measures,
-            quantity: 1,
-            category: art.category,
-            shippingSpec: spec,
-          },
-        ];
+        ...cartItems,
+        {
+          artId: art.id,
+          title: art.title,
+          price: art.price,
+          priceValue: art.priceValue,
+          cover: art.cover,
+          measures: art.measures,
+          quantity: 1,
+          category: art.category,
+          shippingSpec: spec,
+        },
+      ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -2240,7 +2333,7 @@ export function App() {
     if (res.ok && res.user) {
       const mergedUser =
         data.birthDate &&
-        !(res.user as UserAccount & { birthDate?: string }).birthDate
+          !(res.user as UserAccount & { birthDate?: string }).birthDate
           ? ({ ...res.user, birthDate: data.birthDate } as UserAccount)
           : res.user;
 
@@ -2296,7 +2389,7 @@ export function App() {
     if (res.ok && res.user) {
       const updatedUser =
         safeBirthDate &&
-        !(res.user as UserAccount & { birthDate?: string }).birthDate
+          !(res.user as UserAccount & { birthDate?: string }).birthDate
           ? ({ ...res.user, birthDate: safeBirthDate } as UserAccount)
           : res.user;
 
@@ -2386,11 +2479,11 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-        id: currentUser.id,
-        name: currentUser.fullName,
-        avatarUrl: currentUser.avatarUrl,
-        xp: userXp,
-      }
+      id: currentUser.id,
+      name: currentUser.fullName,
+      avatarUrl: currentUser.avatarUrl,
+      xp: userXp,
+    }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -2438,15 +2531,70 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${
-              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-            }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+              }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
       )}
     </div>
   );
+
+  const renderLightboxMedia = (media: MediaEntry, title: string, idx: number) => {
+    if (media.type === "vimeo") {
+      const embedUrl = getVimeoEmbedUrl(media.src, {
+        hash: media.hash,
+        autoplay: true,
+      });
+
+      if (!embedUrl) {
+        return (
+          <div className="lightbox-media" style={{ padding: 24, color: "#fff" }}>
+            Link do Vimeo inválido: {media.src}
+          </div>
+        );
+      }
+
+      return (
+        <iframe
+          key={embedUrl}
+          className="lightbox-media"
+          src={embedUrl}
+          title={`${title} - vídeo Vimeo ${idx + 1}`}
+          style={{
+            width: "min(92vw, 960px)",
+            aspectRatio: "16 / 9",
+            height: "auto",
+            border: 0,
+            borderRadius: 12,
+          }}
+          allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media"
+          allowFullScreen
+        />
+      );
+    }
+
+    if (media.type === "video") {
+      return (
+        <video
+          key={resolveVideoSrc(media, isMobileViewport)}
+          className="lightbox-media"
+          src={resolveVideoSrc(media, isMobileViewport)}
+          controls
+          autoPlay
+          playsInline
+        />
+      );
+    }
+
+    return (
+      <img
+        className="lightbox-media"
+        src={media.src}
+        alt={`${title} - foto ${idx + 1}`}
+      />
+    );
+  };
 
   return (
     <div className="app-viewport">
@@ -2646,9 +2794,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "gallery" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -2659,9 +2806,8 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${
-                    activePage === "atelier" ? "active" : ""
-                  }`}
+                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
+                    }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -2686,7 +2832,6 @@ export function App() {
         >
           {activePage === "gallery" ? (
             <div className="arts-container">
-
               <CardInstallmentNotice />
 
               <div
@@ -2727,9 +2872,8 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${
-                            isAvailable ? "status-available" : "status-sold"
-                          }`}
+                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
+                            }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -2772,9 +2916,8 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${
-                                isInCart ? "in-cart" : ""
-                              }`}
+                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
+                                }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -2802,9 +2945,8 @@ export function App() {
                           >
                             <button
                               type="button"
-                              className={`art-like-btn ${
-                                isLiked ? "liked" : ""
-                              } ${!currentUser ? "guest-lock" : ""}`}
+                              className={`art-like-btn ${isLiked ? "liked" : ""
+                                } ${!currentUser ? "guest-lock" : ""}`}
                               onClick={() => handleToggleLike(art.id)}
                               aria-label={
                                 currentUser
@@ -3386,22 +3528,7 @@ export function App() {
             className="lightbox-stage"
             onClick={(e) => e.stopPropagation()}
           >
-            {currentMedia.type === "video" ? (
-              <video
-                key={resolveVideoSrc(currentMedia, isMobileViewport)}
-                className="lightbox-media"
-                src={resolveVideoSrc(currentMedia, isMobileViewport)}
-                controls
-                autoPlay
-                playsInline
-              />
-            ) : (
-              <img
-                className="lightbox-media"
-                src={currentMedia.src}
-                alt={`${selectedArt.title} - foto ${mediaIndex + 1}`}
-              />
-            )}
+            {renderLightboxMedia(currentMedia, selectedArt.title, mediaIndex)}
           </div>
 
           {hasMultipleMedia && (
@@ -3420,11 +3547,13 @@ export function App() {
 
           <div className="lightbox-counter">
             {selectedArt.title} • {mediaIndex + 1} / {selectedArt.media.length}
-            {currentMedia.type === "video"
-              ? isMobileViewport && currentMedia.mobileSrc
-                ? " (Vídeo • Celular)"
-                : " (Vídeo)"
-              : ""}
+            {currentMedia.type === "vimeo"
+              ? " (Vimeo)"
+              : currentMedia.type === "video"
+                ? isMobileViewport && currentMedia.mobileSrc
+                  ? " (Vídeo • Celular)"
+                  : " (Vídeo)"
+                : ""}
           </div>
         </div>
       )}

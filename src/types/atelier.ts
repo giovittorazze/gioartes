@@ -1,9 +1,13 @@
 export type AtelierMediaItem = {
   id: string;
-  type: "image" | "video";
+  type: "image" | "video" | "vimeo";
   src: string;
-  alt: string;
+  alt?: string;
+  hash?: string;
+  poster?: string;
 };
+
+
 
 export type AtelierPost = {
   id: string;
@@ -31,3 +35,8 @@ export type AtelierEngagementState = {
   likedPostIds: string[];
   commentsByPost: Record<string, AtelierComment[]>;
 };
+
+export type AtelierPostMedia =
+  | { id: string; type: "image"; src: string; alt?: string }
+  | { id: string; type: "video"; src: string; alt?: string }
+  | { id: string; type: "vimeo"; src: string; alt?: string; hash?: string };

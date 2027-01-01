@@ -5206,3 +5206,21 @@ button.finalizar-compra:hover:not(:disabled) {
     text-align: center;
   }
 }
+
+.atelier-post-media-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  width: 100%;
+}
+
+.atelier-post-media-item {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+.atelier-media-slot {
+  width: 100%;
+  max-width: 100%;
+}
