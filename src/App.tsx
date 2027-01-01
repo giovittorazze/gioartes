@@ -769,7 +769,7 @@ type AtelierPostWithAuthor = AtelierPost & {
 
 const initialAtelierPosts: AtelierPostWithAuthor[] = [
   {
-    id: "1",
+    id: "2",
     title: "Finalizando o Chico Xavier (falta só o fundo agora!)",
     userId: "usr_1798133597018_e8yxz",
     description: "Terminei o Chico Xavier, agora só falta o fundo. Assista o processo da continuação do desenho do Chico neste vídeo inédito =D.",
@@ -785,7 +785,7 @@ const initialAtelierPosts: AtelierPostWithAuthor[] = [
     ],
   },
   {
-    id: "2",
+    id: "1",
     title: "Novo desenho em andamento do nosso amado Chico Xavier",
     userId: "usr_1798133597018_e8yxz",
     description:
