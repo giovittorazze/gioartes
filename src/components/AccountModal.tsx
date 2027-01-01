@@ -5,12 +5,18 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { DEFAULT_USER_AVATAR } from "../services/database";
+import { db, DEFAULT_USER_AVATAR, isValidEmail } from "../services/database";
+import {
+  sendPasswordResetEmail,
+  updatePasswordWithRecoverySession,
+} from "../services/passwordResetService";
 import type {
   UserAccount,
   UserProfileUpdateInput,
   UserRegistrationInput,
 } from "../types/shop";
+
+export type AccountModalMode = "login" | "register" | "profile" | "forgot" | "reset";
 
 const PASSWORD_RULES = [
   {
@@ -92,9 +98,22 @@ function PasswordRequirementNotice({ password }: PasswordRequirementNoticeProps)
   );
 }
 
+type AccountWithBirthDate = UserAccount & {
+  birthDate?: string | null;
+  birth_date?: string | null;
+};
+
+type RegistrationWithBirthDate = UserRegistrationInput & {
+  birthDate?: string;
+};
+
+type ProfileUpdateWithBirthDate = UserProfileUpdateInput & {
+  birthDate?: string;
+};
+
 interface AccountModalProps {
   isOpen: boolean;
-  initialMode: "login" | "register" | "profile";
+  initialMode: AccountModalMode;
   currentUser: UserAccount | null;
   onClose: () => void;
   onLogin: (
@@ -102,10 +121,14 @@ interface AccountModalProps {
     password: string
   ) => Promise<{ ok: boolean; message?: string }>;
   onRegister: (
-    data: UserRegistrationInput
-  ) => Promise<{ ok: boolean; message?: string }>;
+    data: RegistrationWithBirthDate
+  ) => Promise<{
+    ok: boolean;
+    message?: string;
+    needsEmailConfirmation?: boolean;
+  }>;
   onUpdateProfile: (
-    data: UserProfileUpdateInput
+    data: ProfileUpdateWithBirthDate
   ) => Promise<{ ok: boolean; message?: string }>;
 }
 
@@ -120,19 +143,30 @@ export function AccountModal({
 }: AccountModalProps) {
   const wasOpenRef = useRef(false);
 
-  const [mode, setMode] = useState<"login" | "register" | "profile">(initialMode);
+  const [mode, setMode] = useState<AccountModalMode>(initialMode);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     text: string;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState<
+    string | null
+  >(null);
+  const [resendingEmail, setResendingEmail] = useState(false);
+
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+
+  const [recoveryEmail, setRecoveryEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [lockedBirthDate, setLockedBirthDate] = useState("");
   const [password, setPassword] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(DEFAULT_USER_AVATAR);
 
@@ -143,6 +177,14 @@ export function AccountModal({
   const [neighborhood, setNeighborhood] = useState("");
   const [city, setCity] = useState("");
   const [stateUf, setStateUf] = useState("");
+
+  const hasLockedBirthDate = Boolean(lockedBirthDate.trim());
+  const currentSavedEmail = (currentUser?.email ?? "").trim().toLowerCase();
+  const isChangingEmailInProfile = Boolean(
+    currentUser &&
+      isValidEmail(email.trim().toLowerCase()) &&
+      email.trim().toLowerCase() !== currentSavedEmail
+  );
 
   useEffect(() => {
     if (!isOpen) {
@@ -155,12 +197,28 @@ export function AccountModal({
 
     setFeedback(null);
     setSubmitting(false);
+    setPendingConfirmationEmail(null);
+    setResendingEmail(false);
 
-    if (currentUser && initialMode === "profile") {
+    if (initialMode === "reset") {
+      setMode("reset");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    } else if (initialMode === "forgot") {
+      setMode("forgot");
+      setRecoveryEmail(loginIdentifier.includes("@") ? loginIdentifier : "");
+    } else if (currentUser && initialMode === "profile") {
+      const userWithBirth = currentUser as AccountWithBirthDate;
+      const existingBirth = String(
+        userWithBirth.birthDate ?? userWithBirth.birth_date ?? ""
+      ).trim();
+
       setMode("profile");
       setFullName(currentUser.fullName ?? "");
       setEmail(currentUser.email ?? "");
       setPhone(currentUser.phone ?? "");
+      setBirthDate(existingBirth);
+      setLockedBirthDate(existingBirth);
       setPassword("");
       setAvatarUrl(currentUser.avatarUrl || DEFAULT_USER_AVATAR);
       setCep(currentUser.address?.cep ?? "");
@@ -172,12 +230,14 @@ export function AccountModal({
       setStateUf(currentUser.address?.state ?? "");
     } else if (initialMode === "register") {
       setMode("register");
+      setBirthDate("");
+      setLockedBirthDate("");
       setPassword("");
     } else {
       setMode("login");
       setLoginPassword("");
     }
-  }, [isOpen, initialMode, currentUser]);
+  }, [isOpen, initialMode, currentUser, loginIdentifier]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -214,6 +274,7 @@ export function AccountModal({
   const handleLoginSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFeedback(null);
+    setPendingConfirmationEmail(null);
 
     if (!loginIdentifier.trim() || !loginPassword) {
       setFeedback({
@@ -238,9 +299,110 @@ export function AccountModal({
     onClose();
   };
 
+  const handleForgotSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFeedback(null);
+
+    const cleanRecoveryEmail = recoveryEmail.trim().toLowerCase();
+    if (!cleanRecoveryEmail || !isValidEmail(cleanRecoveryEmail)) {
+      setFeedback({
+        type: "error",
+        text: "Informe um e-mail válido cadastrado para receber o link.",
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    const result = await sendPasswordResetEmail(cleanRecoveryEmail);
+    setSubmitting(false);
+
+    setFeedback({
+      type: result.ok ? "success" : "error",
+      text: result.message,
+    });
+  };
+
+  const handleResetPasswordSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFeedback(null);
+
+    const passwordError = validateStrongPassword(newPassword);
+    if (passwordError) {
+      setFeedback({ type: "error", text: passwordError });
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setFeedback({
+        type: "error",
+        text: "A confirmação da senha não coincide com a nova senha.",
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    const result = await updatePasswordWithRecoverySession(newPassword);
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setFeedback({
+        type: "error",
+        text: result.message,
+      });
+      return;
+    }
+
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setMode("login");
+    setFeedback({
+      type: "success",
+      text: result.message,
+    });
+  };
+
+  const handleResendConfirmation = async () => {
+    const targetEmail = (pendingConfirmationEmail || email).trim().toLowerCase();
+    if (!targetEmail || !isValidEmail(targetEmail)) {
+      setFeedback({
+        type: "error",
+        text: "Informe um e-mail válido para reenviar a confirmação.",
+      });
+      return;
+    }
+
+    setResendingEmail(true);
+    const result = await db.resendConfirmationEmail(targetEmail);
+    setResendingEmail(false);
+
+    setFeedback({
+      type: result.ok ? "success" : "error",
+      text: result.message,
+    });
+  };
+
   const handleRegisterSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFeedback(null);
+    setPendingConfirmationEmail(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      setFeedback({
+        type: "error",
+        text: "Informe um endereço de e-mail válido (exemplo: nome@dominio.com).",
+      });
+      return;
+    }
+
+    const cleanBirthDate = birthDate.trim();
+    if (!cleanBirthDate) {
+      setFeedback({
+        type: "error",
+        text: "Informe sua data de nascimento.",
+      });
+      return;
+    }
 
     const passwordError = validateStrongPassword(password);
     if (passwordError) {
@@ -251,8 +413,9 @@ export function AccountModal({
     setSubmitting(true);
     const result = await onRegister({
       fullName: fullName.trim(),
-      email: email.trim(),
+      email: cleanEmail,
       phone: phone.trim(),
+      birthDate: cleanBirthDate,
       password,
       avatarUrl,
       address: {
@@ -275,6 +438,17 @@ export function AccountModal({
       return;
     }
 
+    if (result.needsEmailConfirmation) {
+      setPendingConfirmationEmail(cleanEmail);
+      setFeedback({
+        type: "success",
+        text:
+          result.message ||
+          `Cadastro criado! Enviamos um link de confirmação para ${cleanEmail}. Confirme seu e-mail para ativar a conta.`,
+      });
+      return;
+    }
+
     onClose();
   };
 
@@ -282,6 +456,15 @@ export function AccountModal({
     event.preventDefault();
     if (!currentUser) return;
     setFeedback(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      setFeedback({
+        type: "error",
+        text: "Informe um endereço de e-mail válido (exemplo: nome@dominio.com).",
+      });
+      return;
+    }
 
     const trimmedPassword = password.trim();
     if (trimmedPassword) {
@@ -291,6 +474,10 @@ export function AccountModal({
         return;
       }
     }
+
+    const effectiveBirthDate = hasLockedBirthDate
+      ? lockedBirthDate.trim()
+      : birthDate.trim();
 
     const nextAddress = {
       cep: cep.trim(),
@@ -303,9 +490,11 @@ export function AccountModal({
     };
 
     setSubmitting(true);
-    const payload: UserProfileUpdateInput = {
+    const payload: ProfileUpdateWithBirthDate = {
       fullName: fullName.trim(),
+      email: cleanEmail,
       phone: phone.trim(),
+      birthDate: effectiveBirthDate,
       avatarUrl,
       address: nextAddress,
     };
@@ -325,6 +514,10 @@ export function AccountModal({
       return;
     }
 
+    if (effectiveBirthDate) {
+      setBirthDate(effectiveBirthDate);
+      setLockedBirthDate(effectiveBirthDate);
+    }
     setCep(nextAddress.cep);
     setStreet(nextAddress.street);
     setNumber(nextAddress.number);
@@ -335,9 +528,20 @@ export function AccountModal({
     setPassword("");
     setFeedback({
       type: "success",
-      text: "Dados da conta atualizados com sucesso.",
+      text: result.message || "Dados da conta atualizados com sucesso.",
     });
   };
+
+  const modalTitle =
+    mode === "profile"
+      ? "Minha conta"
+      : mode === "register"
+      ? "Criar conta"
+      : mode === "forgot"
+      ? "Recuperar senha"
+      : mode === "reset"
+      ? "Redefinir senha"
+      : "Entrar";
 
   return (
     <div
@@ -349,13 +553,7 @@ export function AccountModal({
     >
       <div className="shop-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="shop-modal-header">
-          <h2>
-            {mode === "profile"
-              ? "Minha conta"
-              : mode === "register"
-              ? "Criar conta"
-              : "Entrar"}
-          </h2>
+          <h2>{modalTitle}</h2>
           <button
             type="button"
             className="shop-modal-close"
@@ -366,7 +564,7 @@ export function AccountModal({
           </button>
         </div>
 
-        {!currentUser && (
+        {!currentUser && (mode === "login" || mode === "register") && (
           <div
             className="account-tabs"
             role="tablist"
@@ -380,6 +578,7 @@ export function AccountModal({
               onClick={() => {
                 setMode("login");
                 setFeedback(null);
+                setPendingConfirmationEmail(null);
               }}
             >
               Entrar
@@ -393,8 +592,11 @@ export function AccountModal({
               }`}
               onClick={() => {
                 setMode("register");
+                setBirthDate("");
+                setLockedBirthDate("");
                 setPassword("");
                 setFeedback(null);
+                setPendingConfirmationEmail(null);
               }}
             >
               Cadastrar
@@ -412,6 +614,40 @@ export function AccountModal({
             role="alert"
           >
             {feedback.text}
+          </div>
+        )}
+
+        {mode === "register" && !currentUser && pendingConfirmationEmail && (
+          <div className="account-form">
+            <p className="address-section-title">
+              Verifique sua caixa de entrada e a pasta de spam em{" "}
+              <strong>{pendingConfirmationEmail}</strong> e clique no link de
+              confirmação para ativar sua conta.
+            </p>
+
+            <button
+              type="button"
+              className="primary-submit-btn"
+              disabled={resendingEmail}
+              onClick={handleResendConfirmation}
+            >
+              {resendingEmail
+                ? "Reenviando..."
+                : "Reenviar e-mail de confirmação"}
+            </button>
+
+            <button
+              type="button"
+              className="switch-to-register-btn"
+              onClick={() => {
+                setPendingConfirmationEmail(null);
+                setMode("login");
+                setLoginIdentifier(pendingConfirmationEmail);
+                setFeedback(null);
+              }}
+            >
+              Já confirmei meu e-mail • Ir para o login
+            </button>
           </div>
         )}
 
@@ -440,6 +676,20 @@ export function AccountModal({
             </label>
 
             <button
+              type="button"
+              className="switch-to-register-btn"
+              onClick={() => {
+                setMode("forgot");
+                setRecoveryEmail(
+                  loginIdentifier.includes("@") ? loginIdentifier.trim() : ""
+                );
+                setFeedback(null);
+              }}
+            >
+              Esqueci minha senha
+            </button>
+
+            <button
               type="submit"
               className="primary-submit-btn"
               disabled={submitting}
@@ -461,7 +711,88 @@ export function AccountModal({
           </form>
         )}
 
-        {mode === "register" && !currentUser && (
+        {mode === "forgot" && !currentUser && (
+          <form onSubmit={handleForgotSubmit} className="account-form">
+            <p className="address-section-title">
+              Enviaremos um link de redefinição para o seu e-mail cadastrado.
+            </p>
+
+            <label className="form-field">
+              <span>E-mail cadastrado *</span>
+              <input
+                type="email"
+                required
+                value={recoveryEmail}
+                onChange={(e) => setRecoveryEmail(e.target.value)}
+                placeholder="seu@email.com"
+              />
+            </label>
+
+            <button
+              type="submit"
+              className="primary-submit-btn"
+              disabled={submitting}
+            >
+              {submitting ? "Enviando link..." : "Enviar link de recuperação"}
+            </button>
+
+            <button
+              type="button"
+              className="switch-to-register-btn"
+              onClick={() => {
+                setMode("login");
+                setFeedback(null);
+              }}
+            >
+              Voltar para o login
+            </button>
+          </form>
+        )}
+
+        {mode === "reset" && (
+          <form onSubmit={handleResetPasswordSubmit} className="account-form">
+            <p className="address-section-title">
+              Crie uma nova senha para acessar sua conta.
+            </p>
+
+            <label className="form-field">
+              <span>Nova senha *</span>
+              <input
+                type="password"
+                required
+                minLength={6}
+                pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Ex.: NovaSenha2027"
+              />
+            </label>
+
+            <PasswordRequirementNotice password={newPassword} />
+
+            <label className="form-field">
+              <span>Confirmar nova senha *</span>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Repita a nova senha"
+              />
+            </label>
+
+            <button
+              type="submit"
+              className="primary-submit-btn"
+              disabled={submitting}
+            >
+              {submitting ? "Salvando senha..." : "Salvar nova senha"}
+            </button>
+          </form>
+        )}
+
+        {mode === "register" && !currentUser && !pendingConfirmationEmail && (
           <form onSubmit={handleRegisterSubmit} className="account-form">
             <div className="avatar-upload-row">
               <img
@@ -517,6 +848,16 @@ export function AccountModal({
                 />
               </label>
             </div>
+
+            <label className="form-field">
+              <span>Data de nascimento *</span>
+              <input
+                type="date"
+                required
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+              />
+            </label>
 
             <label className="form-field">
               <span>Senha *</span>
@@ -662,8 +1003,14 @@ export function AccountModal({
 
             <div className="form-row-2">
               <label className="form-field">
-                <span>E-mail</span>
-                <input type="email" disabled value={email} />
+                <span>E-mail *</span>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seu@email.com"
+                />
               </label>
 
               <label className="form-field">
@@ -676,6 +1023,32 @@ export function AccountModal({
                 />
               </label>
             </div>
+
+            {isChangingEmailInProfile && (
+              <p className="address-section-title">
+                A alteração de e-mail exige confirmação: enviaremos
+                os links de verificação para o e-mail e o endereço será
+                efetivado apenas após a confirmação.
+              </p>
+            )}
+
+            <label className="form-field">
+              <span>
+                Data de nascimento
+                {hasLockedBirthDate ? " (bloqueada após o cadastro)" : ""}
+              </span>
+              <input
+                type="date"
+                disabled={hasLockedBirthDate}
+                readOnly={hasLockedBirthDate}
+                value={birthDate}
+                onChange={(e) => {
+                  if (!hasLockedBirthDate) {
+                    setBirthDate(e.target.value);
+                  }
+                }}
+              />
+            </label>
 
             <label className="form-field">
               <span>Nova senha (deixe em branco para manter a atual)</span>

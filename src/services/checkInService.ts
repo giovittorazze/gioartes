@@ -63,7 +63,7 @@ function calculateDayXp(dayInWeek: number, weekIndex: number): number {
   if (dayInWeek === 7) {
     return 15 + safeWeek * 3;
   }
-  return 10 + (dayInWeek - 1) * 2 + safeWeek * 2;
+  return dayInWeek + safeWeek;
 }
 
 function calculateConsecutiveStreak(

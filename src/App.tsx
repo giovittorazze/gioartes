@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
-import { AccountModal } from "./components/AccountModal";
+import { AccountModal, type AccountModalMode } from "./components/AccountModal";
 import { AdminNotifyModal } from "./components/AdminNotifyModal";
 import { AdminOrdersModal } from "./components/AdminOrdersModal";
 import { AdminShippingSpecsModal } from "./components/AdminShippingSpecsModal";
@@ -39,6 +39,7 @@ import { resolveArtShippingSpec } from "./services/correiosShipping";
 import {
   calculateAppliedCoupons,
   consumeCouponsForOrder,
+  grantBirthdayCouponIfEligible,
   grantInstagramFollowCoupon,
   grantLevelCouponsUpTo,
   grantWelcomeSignupCoupon,
@@ -87,7 +88,6 @@ import {
   FirstVisitPromoModal,
   markWelcomePromoAsSeen,
 } from "./components/FirstVisitPromoModal";
-
 
 const assetUrl = (path: string) =>
   `${import.meta.env.BASE_URL}${path.replace(/^\/+/, "")}`;
@@ -247,10 +247,10 @@ function getOrderTotalAmount(order: OrderRecord | undefined): number {
 
   const itemsSum = Array.isArray(order.items)
     ? order.items.reduce(
-      (sum, item) =>
-        sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
-      0
-    )
+        (sum, item) =>
+          sum + Number(item.priceValue ?? 0) * Number(item.quantity ?? 1),
+        0
+      )
     : 0;
   const shippingValue = Number(
     (order as unknown as { shippingValue?: number }).shippingValue ?? 0
@@ -267,13 +267,13 @@ function getXpMultiplierByPaymentMethod(order: OrderRecord | undefined): number 
         payment_method?: string;
       }
     ).paymentMethod ??
-    (
-      order as unknown as {
-        paymentMethod?: string;
-        payment_method?: string;
-      }
-    ).payment_method ??
-    ""
+      (
+        order as unknown as {
+          paymentMethod?: string;
+          payment_method?: string;
+        }
+      ).payment_method ??
+      ""
   )
     .trim()
     .toLowerCase();
@@ -974,12 +974,24 @@ export function App() {
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [accountModalMode, setAccountModalMode] = useState<
-    "login" | "register" | "profile"
-  >("login");
+  const [accountModalMode, setAccountModalMode] =
+    useState<AccountModalMode>("login");
   const [cartModalOpen, setCartModalOpen] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [adminOrdersModalOpen, setAdminOrdersModalOpen] = useState(false);
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setAccountModalMode("reset");
+        setAccountModalOpen(true);
+      }
+    });
+
+    return () => {
+      data.subscription.unsubscribe();
+    };
+  }, []);
 
   const refreshAcceptedFriendsCount = useCallback(async (userId: string) => {
     const cleanId = String(userId || "").trim();
@@ -1038,8 +1050,8 @@ export function App() {
     const mappedComments: AppNotificationItem[] =
       !commentRes.error && Array.isArray(commentRes.data)
         ? (commentRes.data as CommentNotificationRow[]).map(
-          mapCommentNotificationRow
-        )
+            mapCommentNotificationRow
+          )
         : [];
 
     return [...friendRequestsList, ...mappedComments, ...mappedStore].sort(
@@ -1088,7 +1100,8 @@ export function App() {
       setCheckInState(res.state);
       if (res.ok && res.xpEarned > 0) {
         setCheckInFeedback(
-          `Check-in feito! Você ganhou +${res.xpEarned} EXP (sequência: ${res.state.streakDays
+          `Check-in feito! Você ganhou +${res.xpEarned} EXP (sequência: ${
+            res.state.streakDays
           } ${res.state.streakDays === 1 ? "dia" : "dias"}).`
         );
         const todayKey = getLocalDateKey();
@@ -1152,7 +1165,6 @@ export function App() {
     );
   }, [userCoupons, hasCompletedFirstPurchase]);
 
-
   const availableShippingCoupons = useMemo(
     () =>
       userCoupons.filter(
@@ -1175,13 +1187,25 @@ export function App() {
     setStoreReviews(loadedReviews);
   };
 
-  const syncWelcomeCouponForUser = useCallback(
-    async (userId: string, options?: { showToastIfAvailable?: boolean }) => {
+  const syncCouponsForUser = useCallback(
+    async (
+      userId: string,
+      options?: {
+        showWelcomeToastIfAvailable?: boolean;
+        birthDate?: string | null;
+      }
+    ) => {
       const cleanId = String(userId || "").trim();
       if (!cleanId) return [] as UserCoupon[];
 
-      const grantedOrList = await grantWelcomeSignupCoupon(cleanId);
-      const list = Array.isArray(grantedOrList) ? grantedOrList : [];
+      const listAfterWelcome = await grantWelcomeSignupCoupon(cleanId);
+      const { coupons: listAfterBirthday, grantedCoupon: birthdayCoupon } =
+        await grantBirthdayCouponIfEligible({
+          userId: cleanId,
+          birthDate: options?.birthDate,
+        });
+
+      const list = listAfterBirthday.length > 0 ? listAfterBirthday : listAfterWelcome;
 
       setUserCoupons((prev) => {
         if (list.length === 0) return prev;
@@ -1195,11 +1219,12 @@ export function App() {
         (c) =>
           c.status === "available" &&
           c.type === "discount" &&
+          c.sourceKey === "welcome_signup" &&
           !isCouponExpiredByDays(c)
       );
 
       if (
-        options?.showToastIfAvailable &&
+        options?.showWelcomeToastIfAvailable &&
         validWelcomeCoupons.length > 0 &&
         !hasSeenWelcomeCouponToast(cleanId)
       ) {
@@ -1210,6 +1235,13 @@ export function App() {
             (c) => !existingIds.has(c.id)
           );
           return fresh.length > 0 ? [...prev, ...fresh] : prev;
+        });
+      }
+
+      if (birthdayCoupon && !isCouponExpiredByDays(birthdayCoupon)) {
+        setCouponToastQueue((prev) => {
+          if (prev.some((x) => x.id === birthdayCoupon.id)) return prev;
+          return [...prev, birthdayCoupon];
         });
       }
 
@@ -1400,7 +1432,7 @@ export function App() {
   }, [xpToast]);
 
   useEffect(() => {
-    ensureServiceWorkerRegistration().catch(() => { });
+    ensureServiceWorkerRegistration().catch(() => {});
     isPushSubscribedOnDevice().then(setIsPushEnabled);
   }, []);
 
@@ -1460,8 +1492,9 @@ export function App() {
         const [unread, subscribed] = await Promise.all([
           fetchAllUnreadNotifications(loadedUser.id),
           isPushSubscribedOnDevice(),
-          syncWelcomeCouponForUser(loadedUser.id, {
-            showToastIfAvailable: true,
+          syncCouponsForUser(loadedUser.id, {
+            showWelcomeToastIfAvailable: true,
+            birthDate: loadedUser.birthDate,
           }),
           fetchMyLevelProfile(loadedUser.id),
           refreshAcceptedFriendsCount(loadedUser.id),
@@ -1483,7 +1516,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [refreshAcceptedFriendsCount, syncWelcomeCouponForUser]);
+  }, [refreshAcceptedFriendsCount, syncCouponsForUser]);
 
   useEffect(() => {
     if (!currentUser || isAdmin || typeof window === "undefined") return;
@@ -1640,7 +1673,7 @@ export function App() {
         const sameNameAsCurrentUser =
           currentUser &&
           post.author.trim().toLowerCase() ===
-          currentUser.fullName.trim().toLowerCase();
+            currentUser.fullName.trim().toLowerCase();
         return {
           ...post,
           userId: sameNameAsCurrentUser ? currentUser.id : undefined,
@@ -1868,9 +1901,9 @@ export function App() {
       const res = await subscribeDeviceToPush(currentUser?.id ?? null);
       setPushStatusMessage(
         res.message ??
-        (res.ok
-          ? "Notificações ativadas neste aparelho!"
-          : "Não foi possível ativar as notificações.")
+          (res.ok
+            ? "Notificações ativadas neste aparelho!"
+            : "Não foi possível ativar as notificações.")
       );
       if (res.ok) {
         setIsPushEnabled(true);
@@ -1888,9 +1921,9 @@ export function App() {
     const res = await unsubscribeDeviceFromPush();
     setPushStatusMessage(
       res.message ??
-      (res.ok
-        ? "Notificações desativadas neste aparelho."
-        : "Não foi possível desativar as notificações.")
+        (res.ok
+          ? "Notificações desativadas neste aparelho."
+          : "Não foi possível desativar as notificações.")
     );
     if (res.ok) {
       setIsPushEnabled(false);
@@ -1925,24 +1958,24 @@ export function App() {
     const exists = cartItems.some((item) => item.artId === art.id);
     const updatedCart = exists
       ? cartItems.map((item) =>
-        item.artId === art.id
-          ? { ...item, category: art.category, shippingSpec: spec }
-          : item
-      )
+          item.artId === art.id
+            ? { ...item, category: art.category, shippingSpec: spec }
+            : item
+        )
       : [
-        ...cartItems,
-        {
-          artId: art.id,
-          title: art.title,
-          price: art.price,
-          priceValue: art.priceValue,
-          cover: art.cover,
-          measures: art.measures,
-          quantity: 1,
-          category: art.category,
-          shippingSpec: spec,
-        },
-      ];
+          ...cartItems,
+          {
+            artId: art.id,
+            title: art.title,
+            price: art.price,
+            priceValue: art.priceValue,
+            cover: art.cover,
+            measures: art.measures,
+            quantity: 1,
+            category: art.category,
+            shippingSpec: spec,
+          },
+        ];
 
     setCartItems(updatedCart);
     await db.saveCart(currentUser.id, updatedCart);
@@ -2172,7 +2205,10 @@ export function App() {
           db.getArtsEngagement(res.user.id),
           fetchAllUnreadNotifications(res.user.id),
           isPushSubscribedOnDevice(),
-          syncWelcomeCouponForUser(res.user.id, { showToastIfAvailable: true }),
+          syncCouponsForUser(res.user.id, {
+            showWelcomeToastIfAvailable: true,
+            birthDate: res.user.birthDate,
+          }),
           fetchMyLevelProfile(res.user.id),
           refreshAcceptedFriendsCount(res.user.id),
         ]);
@@ -2189,51 +2225,90 @@ export function App() {
     return { ok: true };
   };
 
-  const handleRegister = async (data: UserRegistrationInput) => {
-    const res = await db.registerUser(data);
+  const handleRegister = async (
+    data: UserRegistrationInput & { birthDate?: string }
+  ) => {
+    const res = await db.registerUser(data as UserRegistrationInput);
+    if (res.ok && res.needsEmailConfirmation) {
+      return {
+        ok: true,
+        message: res.message,
+        needsEmailConfirmation: true,
+      };
+    }
+
     if (res.ok && res.user) {
+      const mergedUser =
+        data.birthDate &&
+        !(res.user as UserAccount & { birthDate?: string }).birthDate
+          ? ({ ...res.user, birthDate: data.birthDate } as UserAccount)
+          : res.user;
+
       markWelcomePromoAsSeen();
       setIsAdmin(false);
-      setCurrentUser(res.user);
+      setCurrentUser(mergedUser);
       await markNotificationsAsSeen(res.user.id);
-      const [userCart, userOrders, engagement, subscribed, welcomeCoupons] =
+      const [userCart, userOrders, engagement, subscribed] =
         await Promise.all([
           db.getCart(res.user.id),
           db.getOrdersByUser(res.user.id),
           db.getArtsEngagement(res.user.id),
           isPushSubscribedOnDevice(),
-          syncWelcomeCouponForUser(res.user.id, { showToastIfAvailable: false }),
+          syncCouponsForUser(res.user.id, {
+            showWelcomeToastIfAvailable: true,
+            birthDate: mergedUser.birthDate,
+          }),
           fetchMyLevelProfile(res.user.id),
           refreshAcceptedFriendsCount(res.user.id),
         ]);
       setCartItems(userCart);
       setOrders(userOrders);
-      const welcomeAvailable = welcomeCoupons.filter(
-        (c) =>
-          c.status === "available" &&
-          c.type === "discount" &&
-          !isCouponExpiredByDays(c)
-      );
-      if (welcomeAvailable.length > 0) {
-        markWelcomeCouponToastSeen(res.user.id);
-        setCouponToastQueue((prev) => [...prev, ...welcomeAvailable]);
-      }
       applyEngagementState(engagement);
       setIsPushEnabled(subscribed);
     }
-    return { ok: res.ok, message: res.message };
+    return {
+      ok: res.ok,
+      message: res.message,
+      needsEmailConfirmation: res.needsEmailConfirmation,
+    };
   };
 
-
-  const handleUpdateProfile = async (data: UserProfileUpdateInput) => {
+  const handleUpdateProfile = async (
+    data: UserProfileUpdateInput & { birthDate?: string }
+  ) => {
     if (!currentUser) return { ok: false, message: "Usuário não logado." };
-    const res = await db.updateProfile(currentUser.id, data);
+
+    const existingUser = currentUser as UserAccount & {
+      birthDate?: string | null;
+      birth_date?: string | null;
+    };
+    const existingBirth = String(
+      existingUser.birthDate ?? existingUser.birth_date ?? ""
+    ).trim();
+    const safeBirthDate =
+      existingBirth || String(data.birthDate ?? "").trim();
+
+    const res = await db.updateProfile(currentUser.id, {
+      ...data,
+      ...(safeBirthDate ? { birthDate: safeBirthDate } : {}),
+    } as UserProfileUpdateInput);
+
     if (res.ok && res.user) {
-      setCurrentUser(res.user);
+      const updatedUser =
+        safeBirthDate &&
+        !(res.user as UserAccount & { birthDate?: string }).birthDate
+          ? ({ ...res.user, birthDate: safeBirthDate } as UserAccount)
+          : res.user;
+
+      setCurrentUser(updatedUser);
       notifyProfileUpdated({
-        userId: res.user.id,
-        fullName: res.user.fullName,
-        avatarUrl: res.user.avatarUrl,
+        userId: updatedUser.id,
+        fullName: updatedUser.fullName,
+        avatarUrl: updatedUser.avatarUrl,
+      });
+
+      await syncCouponsForUser(updatedUser.id, {
+        birthDate: updatedUser.birthDate,
       });
     }
     return { ok: res.ok, message: res.message };
@@ -2311,11 +2386,11 @@ export function App() {
 
   const atelierUser = currentUser
     ? {
-      id: currentUser.id,
-      name: currentUser.fullName,
-      avatarUrl: currentUser.avatarUrl,
-      xp: userXp,
-    }
+        id: currentUser.id,
+        name: currentUser.fullName,
+        avatarUrl: currentUser.avatarUrl,
+        xp: userXp,
+      }
     : null;
 
   const renderSidebarReviewsCard = () => (
@@ -2363,8 +2438,9 @@ export function App() {
           </div>
           <ReviewsSection
             reviews={storeReviews}
-            emptyMessage={`(${storeReviewSummary.total} ${storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
-              }) Ainda não há avaliações publicadas nesta seção.`}
+            emptyMessage={`(${storeReviewSummary.total} ${
+              storeReviewSummary.total === 1 ? "avaliação" : "avaliações"
+            }) Ainda não há avaliações publicadas nesta seção.`}
             compact
           />
         </div>
@@ -2570,8 +2646,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "gallery" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "gallery" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("gallery");
                     setHamburgerOpen(false);
@@ -2582,8 +2659,9 @@ export function App() {
                 <button
                   type="button"
                   role="menuitem"
-                  className={`hamburger-item ${activePage === "atelier" ? "active" : ""
-                    }`}
+                  className={`hamburger-item ${
+                    activePage === "atelier" ? "active" : ""
+                  }`}
                   onClick={() => {
                     setActivePage("atelier");
                     setHamburgerOpen(false);
@@ -2608,15 +2686,6 @@ export function App() {
         >
           {activePage === "gallery" ? (
             <div className="arts-container">
-              <div
-                className="xmas-banner"
-                role="note"
-                aria-label="Mensagem de Fim de Ano"
-              >
-                <span>
-                  ✦ Feliz 2027! Que o novo ciclo traga luz, harmonia e boas energias ao seu lar ✦
-                </span>
-              </div>
 
               <CardInstallmentNotice />
 
@@ -2658,8 +2727,9 @@ export function App() {
                     <article key={art.id} className="art-card">
                       <div className="art-image-box">
                         <span
-                          className={`status-badge ${isAvailable ? "status-available" : "status-sold"
-                            }`}
+                          className={`status-badge ${
+                            isAvailable ? "status-available" : "status-sold"
+                          }`}
                         >
                           {isAvailable ? "DISPONÍVEL" : "VENDIDA"}
                         </span>
@@ -2702,8 +2772,9 @@ export function App() {
                           <div className="art-price-row">
                             <button
                               type="button"
-                              className={`art-cart-btn ${isInCart ? "in-cart" : ""
-                                }`}
+                              className={`art-cart-btn ${
+                                isInCart ? "in-cart" : ""
+                              }`}
                               onClick={() => handleAddToCart(art)}
                               aria-label={`Adicionar ${art.title} ao carrinho`}
                               title={
@@ -2731,8 +2802,9 @@ export function App() {
                           >
                             <button
                               type="button"
-                              className={`art-like-btn ${isLiked ? "liked" : ""
-                                } ${!currentUser ? "guest-lock" : ""}`}
+                              className={`art-like-btn ${
+                                isLiked ? "liked" : ""
+                              } ${!currentUser ? "guest-lock" : ""}`}
                               onClick={() => handleToggleLike(art.id)}
                               aria-label={
                                 currentUser
@@ -3357,16 +3429,6 @@ export function App() {
         </div>
       )}
 
-      <CouponToast
-        coupons={couponToastQueue}
-        onDismiss={() => setCouponToastQueue([])}
-        onOpenCouponsModal={() => setCouponsModalOpen(true)}
-      />
-      <RightXpToast
-        toast={rightXpToast}
-        onDismiss={() => setRightXpToast(null)}
-      />
-      <LevelToast feedback={xpToast} onClose={() => setXpToast(null)} />
       <CouponToast
         coupons={couponToastQueue}
         onDismiss={() => setCouponToastQueue([])}

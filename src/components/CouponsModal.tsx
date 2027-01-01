@@ -24,9 +24,10 @@ interface MilestonePreview {
   amountLabel: string;
   title: string;
   description: string;
-  currentValue: number;
-  targetValue: number;
-  unitLabel: string;
+  isBirthday?: boolean;
+  currentValue?: number;
+  targetValue?: number;
+  unitLabel?: string;
 }
 
 const FRIEND_MILESTONES: MilestonePreview[] = [
@@ -77,6 +78,12 @@ function formatMoneyBr(value: number): string {
   });
 }
 
+function isBirthdayCoupon(coupon: UserCoupon): boolean {
+  const sourceKey = String(coupon.sourceKey || "").toLowerCase();
+  const title = String(coupon.title || "").toLowerCase();
+  return sourceKey.startsWith("birthday_") || title.includes("aniversário");
+}
+
 function isTemporaryCoupon(coupon: UserCoupon): boolean {
   const sourceKey = String(coupon.sourceKey || "").toLowerCase();
   const title = String(coupon.title || "").toLowerCase();
@@ -84,7 +91,9 @@ function isTemporaryCoupon(coupon: UserCoupon): boolean {
 
   return (
     sourceKey === "welcome_signup" ||
+    sourceKey.startsWith("birthday_") ||
     title.includes("boas-vindas") ||
+    title.includes("aniversário") ||
     description.includes("30 dias")
   );
 }
@@ -179,18 +188,49 @@ export function CouponsModal({
     [coupons]
   );
 
+  const hasCurrentYearBirthdayCoupon = useMemo(() => {
+    const currentYear = new Date(nowMs).getFullYear();
+    const currentYearKey = `birthday_${currentYear}`;
+    return coupons.some(
+      (c) =>
+        String(c.sourceKey || "").toLowerCase() === currentYearKey ||
+        (isBirthdayCoupon(c) &&
+          c.createdAt &&
+          new Date(c.createdAt).getFullYear() === currentYear)
+    );
+  }, [coupons, nowMs]);
+
   const lockedMilestones = useMemo(() => {
+    const items: MilestonePreview[] = [];
+
+    if (!hasCurrentYearBirthdayCoupon) {
+      items.push({
+        id: "birthday_annual_discount",
+        type: "discount",
+        badgeCategory: "Aniversário",
+        amountLabel: "R$ 100,00",
+        title: "Cupom de Aniversário • R$ 100,00",
+        description:
+          "Liberado todo ano no dia do seu aniversário (válido por 30 dias após a concessão) para mandalas e desenhos (não se aplica a móbiles).",
+        isBirthday: true,
+      });
+    }
+
     const unlockedByFriends = FRIEND_MILESTONES.filter(
-      (m) => userFriendsCount >= m.targetValue
+      (m) => userFriendsCount >= (m.targetValue ?? 0)
     );
     const unlockedIds = new Set(unlockedByFriends.map((m) => m.id));
-    return FRIEND_MILESTONES.filter((m) => !unlockedIds.has(m.id)).map(
-      (m) => ({
-        ...m,
-        currentValue: Math.max(0, userFriendsCount),
-      })
-    );
-  }, [userFriendsCount]);
+    for (const m of FRIEND_MILESTONES) {
+      if (!unlockedIds.has(m.id)) {
+        items.push({
+          ...m,
+          currentValue: Math.max(0, userFriendsCount),
+        });
+      }
+    }
+
+    return items;
+  }, [hasCurrentYearBirthdayCoupon, userFriendsCount]);
 
   const hasInstagramCoupon = useMemo(
     () => coupons.some((c) => c.sourceKey === "instagram_follow_gioartes"),
@@ -583,23 +623,44 @@ export function CouponsModal({
           {statusTab === "locked" ? (
             filteredLocked.length > 0 ? (
               filteredLocked.map((item) => {
-                const pct = Math.min(
-                  100,
-                  Math.round((item.currentValue / item.targetValue) * 100)
-                );
-                const remaining = Math.max(
-                  0,
-                  item.targetValue - item.currentValue
-                );
+                const isBirthdayCard = Boolean(item.isBirthday);
+                const hasProgress =
+                  typeof item.currentValue === "number" &&
+                  typeof item.targetValue === "number" &&
+                  item.targetValue > 0 &&
+                  Boolean(item.unitLabel);
+
+                const pct = hasProgress
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        ((item.currentValue ?? 0) / (item.targetValue ?? 1)) *
+                          100
+                      )
+                    )
+                  : 0;
+                const remaining = hasProgress
+                  ? Math.max(
+                      0,
+                      (item.targetValue ?? 0) - (item.currentValue ?? 0)
+                    )
+                  : 0;
 
                 return (
                   <div
                     key={item.id}
                     style={{
-                      border: "1px solid #e2e8f0",
+                      border: isBirthdayCard
+                        ? "1px solid #f59e0b"
+                        : "1px solid #e2e8f0",
                       borderRadius: "14px",
                       padding: "14px",
-                      backgroundColor: "#ffffff",
+                      background: isBirthdayCard
+                        ? "linear-gradient(135deg, #fffbeb 0%, #fdf2f8 100%)"
+                        : "#ffffff",
+                      boxShadow: isBirthdayCard
+                        ? "0 4px 14px rgba(245, 158, 11, 0.12)"
+                        : "none",
                     }}
                   >
                     <div
@@ -615,6 +676,7 @@ export function CouponsModal({
                           display: "flex",
                           gap: "6px",
                           flexWrap: "wrap",
+                          alignItems: "center",
                         }}
                       >
                         <span
@@ -637,11 +699,15 @@ export function CouponsModal({
                             fontWeight: 600,
                             padding: "2px 8px",
                             borderRadius: "999px",
-                            backgroundColor: "#f1f5f9",
-                            color: "#475569",
+                            backgroundColor: isBirthdayCard
+                              ? "#fce7f3"
+                              : "#f1f5f9",
+                            color: isBirthdayCard ? "#9d174d" : "#475569",
                           }}
                         >
-                          {item.badgeCategory}
+                          {isBirthdayCard
+                            ? `🎂 ${item.badgeCategory}`
+                            : item.badgeCategory}
                         </span>
                       </div>
 
@@ -661,13 +727,16 @@ export function CouponsModal({
                         fontWeight: 700,
                         fontSize: "0.98rem",
                         color: "#0f172a",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
                       }}
                     >
-                      {item.title}
+                      <span>{item.title}</span>
                     </div>
                     <p
                       style={{
-                        margin: "4px 0 10px",
+                        margin: "4px 0 0",
                         fontSize: "0.84rem",
                         color: "#475569",
                         lineHeight: 1.4,
@@ -676,41 +745,65 @@ export function CouponsModal({
                       {item.description}
                     </p>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        fontSize: "0.8rem",
-                        fontWeight: 600,
-                        color: "#1e293b",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      <span>
-                        Faltam {remaining} {item.unitLabel}
-                      </span>
-                      <span>
-                        {item.currentValue}/{item.targetValue} {item.unitLabel} (
-                        {pct}%)
-                      </span>
-                    </div>
-
-                    <div
-                      style={{
-                        height: "6px",
-                        borderRadius: "999px",
-                        backgroundColor: "#e2e8f0",
-                        overflow: "hidden",
-                      }}
-                    >
+                    {isBirthdayCard && (
                       <div
                         style={{
-                          width: `${pct}%`,
-                          height: "100%",
-                          backgroundColor: "#2563eb",
+                          marginTop: "10px",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "8px",
+                          flexWrap: "wrap",
+                          fontSize: "0.75rem",
+                          fontWeight: 600,
+                          color: "#9d174d",
                         }}
-                      />
-                    </div>
+                      >
+                        <span>🎉 Presente anual de aniversário</span>
+                        <span>Validade: 30 dias após liberação</span>
+                      </div>
+                    )}
+
+                    {hasProgress && (
+                      <>
+                        <div
+                          style={{
+                            marginTop: "10px",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            fontSize: "0.8rem",
+                            fontWeight: 600,
+                            color: "#1e293b",
+                            marginBottom: "6px",
+                          }}
+                        >
+                          <span>
+                            Faltam {remaining} {item.unitLabel}
+                          </span>
+                          <span>
+                            {item.currentValue}/{item.targetValue}{" "}
+                            {item.unitLabel} ({pct}%)
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            height: "6px",
+                            borderRadius: "999px",
+                            backgroundColor: "#e2e8f0",
+                            overflow: "hidden",
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${pct}%`,
+                              height: "100%",
+                              backgroundColor: "#2563eb",
+                            }}
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })
@@ -728,16 +821,21 @@ export function CouponsModal({
           ) : filteredCoupons.length > 0 ? (
             filteredCoupons.map((coupon) => {
               const isTemp = isTemporaryCoupon(coupon);
+              const isBirthdayItem = isBirthdayCoupon(coupon);
               const remainingLabel = formatRemainingTimeLabel(coupon, nowMs);
 
               return (
                 <div
                   key={coupon.id}
                   style={{
-                    border: "1px solid #e2e8f0",
+                    border: isBirthdayItem
+                      ? "1px solid #f59e0b"
+                      : "1px solid #e2e8f0",
                     borderRadius: "14px",
                     padding: "14px",
-                    backgroundColor: "#ffffff",
+                    background: isBirthdayItem
+                      ? "linear-gradient(135deg, #fffbeb 0%, #fdf2f8 100%)"
+                      : "#ffffff",
                   }}
                 >
                   <div
@@ -748,20 +846,43 @@ export function CouponsModal({
                       gap: "10px",
                     }}
                   >
-                    <span
+                    <div
                       style={{
-                        fontSize: "0.72rem",
-                        fontWeight: 700,
-                        padding: "2px 8px",
-                        borderRadius: "999px",
-                        backgroundColor:
-                          coupon.type === "shipping" ? "#e0f2fe" : "#dcfce7",
-                        color:
-                          coupon.type === "shipping" ? "#0369a1" : "#15803d",
+                        display: "flex",
+                        gap: "6px",
+                        flexWrap: "wrap",
+                        alignItems: "center",
                       }}
                     >
-                      {coupon.type === "shipping" ? "FRETE" : "DESCONTO"}
-                    </span>
+                      <span
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          backgroundColor:
+                            coupon.type === "shipping" ? "#e0f2fe" : "#dcfce7",
+                          color:
+                            coupon.type === "shipping" ? "#0369a1" : "#15803d",
+                        }}
+                      >
+                        {coupon.type === "shipping" ? "FRETE" : "DESCONTO"}
+                      </span>
+                      {isBirthdayItem && (
+                        <span
+                          style={{
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            backgroundColor: "#fce7f3",
+                            color: "#9d174d",
+                          }}
+                        >
+                          🎂 Aniversário
+                        </span>
+                      )}
+                    </div>
 
                     <div
                       style={{

@@ -87,7 +87,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
 
   return (
     <div className="shop-modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="shop-modal-card" onClick={(e) => e.stopPropagation()}>
+      <div className="shop-modal-card notifications-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="shop-modal-header">
           <h2>Notificações</h2>
           <button type="button" className="shop-modal-close" onClick={onClose} aria-label="Fechar">
@@ -95,37 +95,51 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           </button>
         </div>
 
-        <p>
-          {subscribed
-            ? "As notificações estão ativadas neste aparelho."
-            : "Ative as notificações para receber avisos quando novas obras ou novidades forem publicadas."}
-        </p>
+        <div className="notifications-status-box">
+          <span className={`notifications-status-pill ${subscribed ? "active" : "inactive"}`}>
+            {checkingState
+              ? "A verificar estado..."
+              : subscribed
+                ? "Ativas neste aparelho"
+                : "Desativadas neste aparelho"}
+          </span>
+
+          <p className="notifications-description">
+            {subscribed
+              ? "As notificações estão ativadas neste aparelho para a sua conta."
+              : "Ative as notificações para receber avisos quando novas obras ou novidades forem publicadas."}
+          </p>
+        </div>
 
         {feedback && (
           <div
-            className={feedback.type === "error" ? "form-feedback-error" : "form-feedback-success"}
+            className={`form-feedback ${
+              feedback.type === "error" ? "form-feedback-error" : "form-feedback-success"
+            }`}
             role="alert"
           >
             {feedback.text}
           </div>
         )}
 
-        <button
-          type="button"
-          className="primary-submit-btn"
-          disabled={loading || checkingState}
-          onClick={handleTogglePush}
-        >
-          {loading
-            ? "Aguarde..."
-            : subscribed
-              ? "Desativar notificações neste aparelho"
-              : "Receber notificações no celular / computador"}
-        </button>
+        <div className="notifications-actions">
+          <button
+            type="button"
+            className={subscribed ? "notifications-disable-btn" : "primary-submit-btn"}
+            disabled={loading || checkingState}
+            onClick={handleTogglePush}
+          >
+            {loading
+              ? "Aguarde..."
+              : subscribed
+                ? "Desativar notificações neste aparelho"
+                : "Receber notificações no celular / computador"}
+          </button>
 
-        <button type="button" className="secondary-btn" onClick={onClose}>
-          Fechar
-        </button>
+          <button type="button" className="secondary-back-btn notifications-close-btn" onClick={onClose}>
+            Fechar
+          </button>
+        </div>
       </div>
     </div>
   );

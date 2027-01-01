@@ -93,6 +93,11 @@ export const DEFAULT_USER_AVATAR =
     </svg>
   `);
 
+export function isValidEmail(email: string): boolean {
+  const clean = email.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean);
+}
+
 export function normalizeLogin(login: string): string {
   return login.trim().toLowerCase();
 }
@@ -114,10 +119,10 @@ export function normalizePhone(phone: string): string {
 export function formatPhone(phone: string): string {
   const digits = normalizePhone(phone);
   if (digits.length === 11) {
-    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3");
+    return digits.replace(/(\d{2})(\d{5})(\d{4})/, "(\$1) $2-$3");
   }
   if (digits.length === 10) {
-    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "($1) $2-$3");
+    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "(\$1) $2-$3");
   }
   return phone;
 }
@@ -175,7 +180,7 @@ function normalizeRegistrationPayload(
     state
   );
   const contactPhone = (input.whatsapp ?? input.phone ?? "").trim();
-  const email = (input.email ?? "").trim();
+  const email = (input.email ?? "").trim().toLowerCase();
   const login = (input.login ?? email).trim();
 
   return {
@@ -255,20 +260,15 @@ function normalizeProfileUpdatePayload(
     nextAddr.city !== undefined || nextAddr.state !== undefined
       ? buildCityState(undefined, city, state)
       : buildCityState(
-          input.cityState ??
-            nextAddr.cityState ??
-            existingUser?.cityState ??
-            existingAddr.cityState,
-          city,
-          state
-        );
+        input.cityState ??
+        nextAddr.cityState ??
+        existingUser?.cityState ??
+        existingAddr.cityState,
+        city,
+        state
+      );
 
-  const cep = (
-    nextAddr.cep ??
-    existingAddr.cep ??
-    extras.cep ??
-    ""
-  ).trim();
+  const cep = (nextAddr.cep ?? existingAddr.cep ?? extras.cep ?? "").trim();
 
   const complement = (
     nextAddr.complement ??
@@ -285,19 +285,19 @@ function normalizeProfileUpdatePayload(
     ""
   ).trim();
 
-  const email = (input.email ?? existingUser?.email ?? "").trim();
+  const email = (input.email ?? existingUser?.email ?? "").trim().toLowerCase();
   const login = (input.login ?? existingUser?.login ?? email).trim();
-  const fullName = (
-    input.fullName ??
-    existingUser?.fullName ??
-    ""
-  ).trim();
+  const fullName = (input.fullName ?? existingUser?.fullName ?? "").trim();
+  const existingBirthDate = (existingUser?.birthDate ?? "").trim();
+  const lockedBirthDate = existingBirthDate
+    ? existingBirthDate
+    : (input.birthDate ?? "").trim();
 
   return {
     login,
     email,
     fullName,
-    birthDate: (input.birthDate ?? existingUser?.birthDate ?? "").trim(),
+    birthDate: lockedBirthDate,
     cpf: normalizeCpf(input.cpf ?? existingUser?.cpf ?? ""),
     whatsapp: contactPhone,
     phone: contactPhone,
@@ -322,9 +322,10 @@ function normalizeProfileUpdatePayload(
 
 function validateRequiredFields(
   data: NormalizedUserPayload,
-  options: { requireBirthDate?: boolean } = {}
+  options: { requireBirthDate?: boolean; isRegistration?: boolean } = {}
 ): string | null {
   const requireBirthDate = options.requireBirthDate ?? false;
+  const isRegistration = options.isRegistration ?? false;
 
   const cleanLogin = data.login.trim();
   if (!cleanLogin) return "Preencha o campo Login ou E-mail.";
@@ -334,6 +335,12 @@ function validateRequiredFields(
   if (normalizeLogin(cleanLogin) === ADMIN_LOGIN.toLowerCase()) {
     return "Este Login não está disponível.";
   }
+
+  const candidateEmail = (data.email || cleanLogin).trim().toLowerCase();
+  if (!isValidEmail(candidateEmail)) {
+    return "Informe um endereço de e-mail válido (exemplo: nome@dominio.com).";
+  }
+
   if (!data.fullName.trim()) return "Preencha o campo Nome completo.";
   if (requireBirthDate && !data.birthDate.trim()) {
     return "Preencha o campo Data de nascimento.";
@@ -341,9 +348,12 @@ function validateRequiredFields(
   if (normalizePhone(data.whatsapp).length < 10) {
     return "Preencha o campo WhatsApp / Telefone com DDD (mínimo 10 dígitos).";
   }
-  if (!data.password.trim() || data.password.trim().length < 4) {
-    return "Preencha o campo Senha (mínimo de 4 caracteres).";
+
+  const minPass = isRegistration ? 6 : 4;
+  if (!data.password.trim() || data.password.trim().length < minPass) {
+    return `Preencha o campo Senha (mínimo de ${minPass} caracteres).`;
   }
+
   if (!data.street.trim()) return "Preencha o campo Rua.";
   if (!data.number.trim()) return "Preencha o campo Número.";
   if (!data.neighborhood.trim()) return "Preencha o campo Bairro.";
@@ -426,9 +436,7 @@ export interface CreateOrderShippingDetails {
   shippingCep?: string;
 }
 
-function normalizeDeliveryStatus(
-  raw?: string | null
-): OrderDeliveryStatus {
+function normalizeDeliveryStatus(raw?: string | null): OrderDeliveryStatus {
   if (raw === "entregue" || raw === "delivered") {
     return "entregue";
   }
@@ -533,6 +541,45 @@ function mapCommentRow(row: DbArtCommentRow): ArtComment {
     content: row.content,
     createdAt: row.created_at,
   };
+}
+
+async function ensureLegacyUserInSupabaseAuth(
+  user: UserAccount,
+  passwordInput: string
+): Promise<void> {
+  const candidateEmail = (user.email || user.login || "").trim().toLowerCase();
+  if (!isValidEmail(candidateEmail) || !passwordInput || passwordInput.length < 6) {
+    return;
+  }
+
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (sessionData?.session?.user?.email?.toLowerCase() === candidateEmail) {
+      return;
+    }
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: candidateEmail,
+      password: passwordInput,
+    });
+
+    if (!signInError) {
+      return;
+    }
+
+    await supabase.auth.signUp({
+      email: candidateEmail,
+      password: passwordInput,
+      options: {
+        data: {
+          full_name: user.fullName,
+          phone: normalizePhone(user.whatsapp || user.phone || ""),
+        },
+      },
+    });
+  } catch {
+    // Mantém o fluxo do login local intacto caso o Auth não esteja disponível
+  }
 }
 
 export const db = {
@@ -684,18 +731,24 @@ export const db = {
     return { ok: true, deliveredAt };
   },
 
-  async getCurrentUser(): Promise<UserAccount | null> {
-    const currentId = localStorage.getItem(SESSION_KEYS.currentUserId);
-    if (!currentId) return null;
+  async getUserById(userId: string): Promise<UserAccount | null> {
+    const cleanId = String(userId || "").trim();
+    if (!cleanId) return null;
 
     const { data, error } = await supabase
       .from("users")
       .select("*")
-      .eq("id", currentId)
+      .eq("id", cleanId)
       .maybeSingle();
 
     if (error || !data) return null;
     return mapUserRow(data as DbUserRow);
+  },
+
+  async getCurrentUser(): Promise<UserAccount | null> {
+    const currentId = localStorage.getItem(SESSION_KEYS.currentUserId);
+    if (!currentId) return null;
+    return this.getUserById(currentId);
   },
 
   async login(
@@ -739,11 +792,12 @@ export const db = {
     }
 
     if (!matchedRow) {
-      const cleanLogin = normalizeLogin(trimmedId);
+      const cleanIdentifier = normalizeLogin(trimmedId);
       const { data, error } = await supabase
         .from("users")
         .select("*")
-        .ilike("login", cleanLogin)
+        .or(`login.ilike.${cleanIdentifier},email.ilike.${cleanIdentifier}`)
+        .limit(1)
         .maybeSingle();
       if (!error && data) {
         matchedRow = data as DbUserRow;
@@ -763,6 +817,8 @@ export const db = {
       return { ok: false, message: "Senha incorreta." };
     }
 
+    await ensureLegacyUserInSupabaseAuth(user, passwordInput);
+
     localStorage.setItem(SESSION_KEYS.adminSession, "false");
     localStorage.setItem(SESSION_KEYS.currentUserId, user.id);
     return { ok: true, role: "user", user };
@@ -771,20 +827,68 @@ export const db = {
   logout(): void {
     localStorage.removeItem(SESSION_KEYS.currentUserId);
     localStorage.setItem(SESSION_KEYS.adminSession, "false");
+    void supabase.auth.signOut().catch(() => { });
   },
 
-  async registerUser(
-    input: UserRegistrationInput
-  ): Promise<{ ok: boolean; message?: string; user?: UserAccount }> {
+  async resendConfirmationEmail(
+    email: string
+  ): Promise<{ ok: boolean; message: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      return {
+        ok: false,
+        message: "Informe um e-mail válido para reenviar a confirmação.",
+      };
+    }
+
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: cleanEmail,
+      options: {
+        emailRedirectTo: `${window.location.origin}/`,
+      },
+    });
+
+    if (error) {
+      return {
+        ok: false,
+        message:
+          error.message ||
+          "Não foi possível reenviar o e-mail de confirmação agora.",
+      };
+    }
+
+    return {
+      ok: true,
+      message: `Link de confirmação reenviado para ${cleanEmail}. Verifique sua caixa de entrada e spam.`,
+    };
+  },
+
+  async registerUser(input: UserRegistrationInput): Promise<{
+    ok: boolean;
+    message?: string;
+    user?: UserAccount;
+    needsEmailConfirmation?: boolean;
+  }> {
     const normalized = normalizeRegistrationPayload(input);
-    const hasExplicitBirthDate = Boolean(input.birthDate?.trim());
     const fieldError = validateRequiredFields(normalized, {
-      requireBirthDate: hasExplicitBirthDate,
+      requireBirthDate: true,
+      isRegistration: true,
     });
     if (fieldError) return { ok: false, message: fieldError };
 
     const cleanLogin = normalized.login.trim();
     const normalizedLogin = normalizeLogin(cleanLogin);
+    const cleanEmail = (normalized.email || cleanLogin).trim().toLowerCase();
+
+    if (!isValidEmail(cleanEmail)) {
+      return {
+        ok: false,
+        message:
+          "Informe um e-mail válido (ex.: nome@icloud.com) para confirmar o cadastro.",
+      };
+    }
+
     const hasExplicitCpf = Boolean(input.cpf?.trim());
     const cleanCpf = hasExplicitCpf
       ? normalized.cpf
@@ -801,7 +905,8 @@ export const db = {
       supabase
         .from("users")
         .select("id")
-        .ilike("login", normalizedLogin)
+        .or(`login.ilike.${normalizedLogin},email.ilike.${cleanEmail}`)
+        .limit(1)
         .maybeSingle(),
     ]);
 
@@ -819,14 +924,48 @@ export const db = {
       };
     }
 
+    const cleanPhone = normalizePhone(normalized.whatsapp);
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password: normalized.password,
+      options: {
+        emailRedirectTo: `${window.location.origin}/`,
+        data: {
+          full_name: normalized.fullName,
+          phone: cleanPhone,
+        },
+      },
+    });
+
+    if (authError) {
+      const msg = String(authError.message || "").toLowerCase();
+      if (msg.includes("already registered") || msg.includes("already exists")) {
+        return {
+          ok: false,
+          message:
+            "Este e-mail já está registrado na autenticação. Tente entrar ou usar 'Esqueci minha senha'.",
+        };
+      }
+      return {
+        ok: false,
+        message:
+          authError.message ||
+          "Não foi possível criar a conta no serviço de autenticação.",
+      };
+    }
+
+    const userId =
+      authData?.user?.id ||
+      `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
     const newRow: DbUserRow = {
-      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: userId,
       login: cleanLogin,
-      email: normalized.email || cleanLogin,
+      email: cleanEmail,
       full_name: normalized.fullName,
       birth_date: normalized.birthDate,
       cpf: cleanCpf,
-      whatsapp: normalizePhone(normalized.whatsapp),
+      whatsapp: cleanPhone,
       password: normalized.password,
       street: normalized.street,
       number: normalized.number,
@@ -860,47 +999,159 @@ export const db = {
       city: normalized.city,
       state: normalized.state,
     });
-    localStorage.setItem(SESSION_KEYS.adminSession, "false");
-    localStorage.setItem(SESSION_KEYS.currentUserId, user.id);
-    return { ok: true, user };
+
+    const needsEmailConfirmation = !authData?.session;
+
+    if (!needsEmailConfirmation) {
+      localStorage.setItem(SESSION_KEYS.adminSession, "false");
+      localStorage.setItem(SESSION_KEYS.currentUserId, user.id);
+    }
+
+    return {
+      ok: true,
+      user,
+      needsEmailConfirmation,
+      message: needsEmailConfirmation
+        ? `Cadastro criado! Enviamos um link de confirmação para ${cleanEmail}. Confirme seu e-mail para ativar a conta.`
+        : "Cadastro concluído com sucesso!",
+    };
   },
 
   async updateProfile(
     userId: string,
     input: UserProfileUpdateInput
-  ): Promise<{ ok: boolean; message?: string; user?: UserAccount }> {
-    const existingUser = await this.getCurrentUser();
+  ): Promise<{
+    ok: boolean;
+    message?: string;
+    user?: UserAccount;
+    emailVerificationPending?: boolean;
+  }> {
+    const existingUser =
+      (await this.getUserById(userId)) ?? (await this.getCurrentUser());
     const normalized = normalizeProfileUpdatePayload(
       input,
       existingUser ?? undefined
     );
     const fieldError = validateRequiredFields(normalized, {
       requireBirthDate: Boolean(existingUser?.birthDate?.trim()),
+      isRegistration: false,
     });
     if (fieldError) return { ok: false, message: fieldError };
 
     const cleanLogin = normalized.login.trim();
     const normalizedLogin = normalizeLogin(cleanLogin);
+    const currentEmail = (existingUser?.email || existingUser?.login || "")
+      .trim()
+      .toLowerCase();
+    const requestedEmail = (normalized.email || cleanLogin)
+      .trim()
+      .toLowerCase();
+
+    if (!isValidEmail(requestedEmail)) {
+      return {
+        ok: false,
+        message: "Informe um e-mail válido (ex.: nome@icloud.com).",
+      };
+    }
+
+    const isEmailChanging = Boolean(
+      currentEmail && requestedEmail && requestedEmail !== currentEmail
+    );
 
     const { data: conflictUser } = await supabase
       .from("users")
       .select("id")
-      .ilike("login", normalizedLogin)
+      .or(`login.ilike.${normalizedLogin},email.ilike.${requestedEmail}`)
       .neq("id", userId)
+      .limit(1)
       .maybeSingle();
 
     if (conflictUser) {
       return {
         ok: false,
-        message: "Este Login já está em uso por outra conta.",
+        message: "Este Login ou E-mail já está em uso por outra conta.",
       };
     }
+
+    let emailVerificationPending = false;
+    let statusMessage: string | undefined;
+
+    if (isEmailChanging) {
+      const passwordForAuth =
+        (input.password && input.password.trim()) ||
+        existingUser?.password ||
+        "";
+
+      const { data: sessionData } = await supabase.auth.getSession();
+      let activeSession = sessionData?.session ?? null;
+
+      if (
+        !activeSession ||
+        activeSession.user?.email?.toLowerCase() !== currentEmail
+      ) {
+        if (!passwordForAuth || passwordForAuth.length < 6) {
+          return {
+            ok: false,
+            message:
+              "Para alterar o e-mail com verificação do Supabase, informe sua senha atual ou faça login novamente.",
+          };
+        }
+
+        const { data: signInData, error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email: currentEmail,
+            password: passwordForAuth,
+          });
+
+        if (signInError || !signInData?.session) {
+          return {
+            ok: false,
+            message:
+              signInError?.message ||
+              "Não foi possível autenticar sua sessão para solicitar a troca de e-mail.",
+          };
+        }
+        activeSession = signInData.session;
+      }
+
+      const { data: updatedAuthData, error: authUpdateError } =
+        await supabase.auth.updateUser(
+          { email: requestedEmail },
+          { emailRedirectTo: `${window.location.origin}/` }
+        );
+
+      if (authUpdateError) {
+        return {
+          ok: false,
+          message:
+            authUpdateError.message ||
+            "Não foi possível enviar a verificação do novo e-mail via Supabase.",
+        };
+      }
+
+      const confirmedImmediatelyInAuth =
+        updatedAuthData?.user?.email?.toLowerCase() === requestedEmail;
+
+      if (!confirmedImmediatelyInAuth) {
+        emailVerificationPending = true;
+        statusMessage = `Enviamos os links de verificação para ${requestedEmail} (e para o e-mail anterior, caso a confirmação dupla esteja ativa). Seu e-mail só será alterado após você clicar no link de confirmação.`;
+      }
+    }
+
+    const emailToPersist = emailVerificationPending
+      ? currentEmail || requestedEmail
+      : requestedEmail;
+    const loginToPersist =
+      emailVerificationPending &&
+        normalizeLogin(cleanLogin) === requestedEmail
+        ? currentEmail
+        : cleanLogin;
 
     const { data, error } = await supabase
       .from("users")
       .update({
-        login: cleanLogin,
-        email: normalized.email || cleanLogin,
+        login: loginToPersist,
+        email: emailToPersist,
         full_name: normalized.fullName,
         birth_date: normalized.birthDate,
         whatsapp: normalizePhone(normalized.whatsapp),
@@ -948,6 +1199,8 @@ export const db = {
 
     return {
       ok: true,
+      message: statusMessage,
+      emailVerificationPending,
       user: mapUserRow(updatedRow, {
         cep: normalized.cep,
         complement: normalized.complement,
@@ -1006,10 +1259,10 @@ export const db = {
     const normalizedShipping: CreateOrderShippingDetails =
       typeof shippingDetails === "string"
         ? {
-            shippingOption: shippingDetails,
-            shippingValue: UBERABA_SHIPPING_FEE,
-            shippingServiceName: "Frete Grátis Uberaba",
-          }
+          shippingOption: shippingDetails,
+          shippingValue: UBERABA_SHIPPING_FEE,
+          shippingServiceName: "Frete Grátis Uberaba",
+        }
         : shippingDetails;
 
     const shippingValue = Number(

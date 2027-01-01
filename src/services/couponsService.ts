@@ -33,6 +33,10 @@ export const WELCOME_SIGNUP_SOURCE_KEY = "welcome_signup";
 export const INSTAGRAM_FOLLOW_COUPON_AMOUNT = 60;
 export const INSTAGRAM_FOLLOW_SOURCE_KEY = "instagram_follow_gioartes";
 
+export const BIRTHDAY_COUPON_AMOUNT = 100;
+export const BIRTHDAY_COUPON_VALIDITY_DAYS = 30;
+export const BIRTHDAY_COUPON_SOURCE_PREFIX = "birthday_";
+
 interface DbUserCouponRow {
   id: string;
   user_id: string;
@@ -67,6 +71,44 @@ function mapCouponRow(row: DbUserCouponRow): UserCoupon {
   };
 }
 
+export function getBirthdayCouponSourceKey(year: number): string {
+  return `${BIRTHDAY_COUPON_SOURCE_PREFIX}${year}`;
+}
+
+export function isUserBirthdayToday(
+  birthDate?: string | null,
+  referenceDate: Date = new Date()
+): boolean {
+  const clean = (birthDate ?? "").trim();
+  if (!clean) return false;
+
+  let month: number | null = null;
+  let day: number | null = null;
+
+  // Formato ISO ou data com hora: YYYY-MM-DD / YYYY-MM-DDTHH:mm...
+  const isoMatch = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else {
+    // Formato brasileiro: DD/MM/YYYY ou DD-MM-YYYY
+    const brMatch = clean.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (brMatch) {
+      day = Number(brMatch[1]);
+      month = Number(brMatch[2]);
+    }
+  }
+
+  if (!month || !day || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+
+  const todayMonth = referenceDate.getMonth() + 1;
+  const todayDay = referenceDate.getDate();
+
+  return month === todayMonth && day === todayDay;
+}
+
 export function isCouponExpired(
   coupon: UserCoupon,
   nowMs: number = Date.now()
@@ -78,6 +120,8 @@ export function isCouponExpired(
   const validityDays =
     coupon.sourceKey === WELCOME_SIGNUP_SOURCE_KEY
       ? SIGNUP_WELCOME_COUPON_VALIDITY_DAYS
+      : coupon.sourceKey.startsWith(BIRTHDAY_COUPON_SOURCE_PREFIX)
+      ? BIRTHDAY_COUPON_VALIDITY_DAYS
       : 30;
   const validityMs = validityDays * 24 * 60 * 60 * 1000;
 
@@ -281,7 +325,6 @@ export async function grantWelcomeSignupCoupon(
     (Number(existingWelcome.amount) !== SIGNUP_WELCOME_COUPON_AMOUNT ||
       !existingWelcome.description.includes("30 dias"))
   ) {
-    // Atualiza o valor/descrição caso o usuário já tivesse recebido o cupom antigo de R$ 80
     await supabase
       .from("user_coupons")
       .update({
@@ -294,6 +337,55 @@ export async function grantWelcomeSignupCoupon(
   }
 
   return fetchUserCoupons(userId);
+}
+
+export async function grantBirthdayCouponIfEligible(params: {
+  userId: string;
+  birthDate?: string | null;
+  now?: Date;
+}): Promise<{
+  coupons: UserCoupon[];
+  grantedCoupon: UserCoupon | null;
+}> {
+  const { userId, birthDate, now = new Date() } = params;
+  if (!userId) {
+    return { coupons: [], grantedCoupon: null };
+  }
+
+  const currentCoupons = await fetchUserCoupons(userId);
+  if (!isUserBirthdayToday(birthDate, now)) {
+    return { coupons: currentCoupons, grantedCoupon: null };
+  }
+
+  const year = now.getFullYear();
+  const sourceKey = getBirthdayCouponSourceKey(year);
+  const existingForYear = currentCoupons.find((c) => c.sourceKey === sourceKey);
+
+  if (existingForYear) {
+    return { coupons: currentCoupons, grantedCoupon: null };
+  }
+
+  const inserted = await insertCouponIfMissing({
+    id: `cpn_bday_${userId}_${year}`,
+    user_id: userId,
+    coupon_type: "discount",
+    title: `Cupom de Aniversário • R$ ${BIRTHDAY_COUPON_AMOUNT},00`,
+    description: `Feliz aniversário! Válido por ${BIRTHDAY_COUPON_VALIDITY_DAYS} dias para mandalas e desenhos (não se aplica a móbiles).`,
+    amount: BIRTHDAY_COUPON_AMOUNT,
+    source_key: sourceKey,
+    first_purchase_only: false,
+    min_level: 0,
+    status: "available",
+    used_order_id: null,
+    used_at: null,
+  });
+
+  const updatedCoupons = await fetchUserCoupons(userId);
+  const grantedCoupon = inserted
+    ? updatedCoupons.find((c) => c.sourceKey === sourceKey) ?? null
+    : null;
+
+  return { coupons: updatedCoupons, grantedCoupon };
 }
 
 export async function grantInstagramFollowCoupon(
