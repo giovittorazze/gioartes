@@ -1279,6 +1279,27 @@ export function AtelierFeed({
     }
   };
 
+  const handleRequestFullscreen = () => {
+    const target =
+      (document.getElementById("atelier-vimeo-fullscreen-frame") as HTMLElement | null) ||
+      (document.querySelector(".lightbox-stage .lightbox-media") as HTMLElement | null) ||
+      (document.querySelector(".lightbox-overlay") as HTMLElement | null);
+    if (!target) return;
+
+    const anyEl = target as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+      msRequestFullscreen?: () => Promise<void> | void;
+    };
+
+    if (target.requestFullscreen) {
+      void target.requestFullscreen().catch(() => {});
+    } else if (anyEl.webkitRequestFullscreen) {
+      void anyEl.webkitRequestFullscreen();
+    } else if (anyEl.msRequestFullscreen) {
+      void anyEl.msRequestFullscreen();
+    }
+  };
+
   const currentLightboxItem = lightbox
     ? lightbox.items[lightbox.index] ?? null
     : null;
@@ -1532,6 +1553,33 @@ export function AtelierFeed({
         >
           <button
             type="button"
+            className="lightbox-fullscreen"
+            aria-label="Tela cheia"
+            title="Tela cheia"
+            style={{
+              position: "fixed",
+              top: "16px",
+              right: "64px",
+              zIndex: 1300,
+              background: "rgba(17, 24, 39, 0.85)",
+              color: "#fff",
+              border: "1px solid rgba(255,255,255,0.25)",
+              borderRadius: "999px",
+              padding: "8px 12px",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              handleRequestFullscreen();
+            }}
+          >
+            ⛶ Tela cheia
+          </button>
+
+          <button
+            type="button"
             className="lightbox-close"
             aria-label="Fechar visualização ampliada"
             onClick={() => setLightbox(null)}
@@ -1572,6 +1620,7 @@ export function AtelierFeed({
                 autoplay: true,
               }) ? (
                 <iframe
+                  id="atelier-vimeo-fullscreen-frame"
                   src={
                     getVimeoEmbedUrl(currentLightboxItem.src, {
                       hash: currentLightboxItem.hash,
@@ -1581,9 +1630,10 @@ export function AtelierFeed({
                   title={currentLightboxItem.alt || lightbox.postTitle}
                   className="lightbox-media"
                   style={{
-                    width: "min(92vw, 960px)",
-                    aspectRatio: "16 / 9",
-                    height: "auto",
+                    width: "min(96vw, 960px)",
+                    height: "min(84vh, 780px)",
+                    maxWidth: "100%",
+                    maxHeight: "86vh",
                     border: 0,
                     borderRadius: "12px",
                   }}
